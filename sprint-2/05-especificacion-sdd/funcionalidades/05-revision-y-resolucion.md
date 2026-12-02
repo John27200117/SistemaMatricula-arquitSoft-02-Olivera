@@ -1,12 +1,12 @@
 # SDD-F05 — Revisión y resolución administrativa
 
-**Trazabilidad:** RF09, RF11, RF12, RF13; HU08. **Clasificación:** SPRINT_2 para revisión humana. HU07 y RF10 (asistencia de IA) FUTURO y fuera de esta especificación. **Estado:** propuesta; implementación pendiente.
+**Trazabilidad:** RF09, RF11, RF12, RF13; HU08. **Clasificación:** SPRINT_2 para revisión humana. HU07 y RF10 (asistencia de IA) **DIFERIDOS** por decisión de alcance del 2026-12-01; se conservan en el backlog y no bloquean esta revisión humana. **Estado documental:** propuesta; consultar la matriz maestra para el estado de implementación.
 
 ## Objetivo y alcance
 
 Permitir al personal autorizado revisar una solicitud y decidir aprobarla, observarla o rechazarla. Una aprobación bloquea/actualiza la solicitud y la vacante en PostgreSQL dentro de una única operación transaccional; la verificación de capacidad y su consumo son atómicos. Una consulta previa de disponibilidad no es suficiente para autorizarla. No se definen criterios de admisión ni documentos institucionales.
 
-Esta especificación es exclusivamente de revisión humana. La asistencia automatizada de documentos (HU07/RF10) no participa en el flujo ni en las decisiones del Sprint 2.
+Esta especificación es exclusivamente de revisión humana. La asistencia automatizada de documentos (HU07/RF10) no participa en el flujo ni en las decisiones de la etapa actual. Su diferimiento no elimina el requisito original ni la decisión ADR-004.
 
 ## Actores y precondiciones
 
@@ -110,5 +110,7 @@ Los estados y reglas siguientes son una propuesta de diseño, no política ofici
 - Añadir pruebas unitarias, integración concurrente y contrato API de permisos y errores.
 
 Ver [modelo de datos](../modelo-de-datos.md), [pruebas API](../../06-pruebas-y-validacion/pruebas-api.md) y [pruebas de carga](../../06-pruebas-y-validacion/pruebas-de-carga.md).
+
+La decisión vigente de diferir RF10, RF26, AC07/EQ-07 y ADR-004 está registrada en la [matriz maestra de trazabilidad](../../../MATRIZ_TRAZABILIDAD.md).
 
 **Criterios bloqueados:** validar catálogo/transiciones con la institución, motivo obligatorio de rechazo, contenido de observaciones, reglas de elegibilidad y reapertura de decisiones terminales.

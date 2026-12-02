@@ -69,7 +69,7 @@ Durante Sprint 2 se concretó la dirección tecnológica y se implementó una pr
 
 ### Aspectos técnicos pendientes de verificación
 
-Continúan pendientes la implementación del frontend, la validación integral de autenticación con usuarios reales, las pruebas de integración específicas con PostgreSQL, la concurrencia sobre la última vacante, la estrategia de caché, la integración continua y las pruebas de carga representativas hasta el objetivo de 2.000 usuarios concurrentes.
+Continúan pendientes la integración de los flujos principales del frontend, la validación integral de autenticación con usuarios reales, la estrategia de caché, la integración continua y las pruebas de carga representativas hasta el objetivo de 2.000 usuarios concurrentes. Se reportaron seis escenarios reales de integración PostgreSQL para aprobación NEW_STUDENT, incluidos rollback y concurrencia de vacantes/identidad; falta incorporar el informe reproducible al repositorio y ampliar las pruebas de integración restantes.
 
 Esta evolución representa el avance de implementación respecto de Sprint 1, sin modificar los documentos históricos ni afirmar que las funcionalidades pendientes ya están terminadas.
 
@@ -79,14 +79,17 @@ Esta evolución representa el avance de implementación respecto de Sprint 1, si
 - **Rendimiento:** los tiempos de respuesta, duración de las pruebas, tasa de error aceptable y distribución de operaciones requieren definición y validación.
 - **Reglas institucionales:** los campos obligatorios, documentos requeridos, políticas de admisión, calendario académico, transiciones definitivas de estados y políticas de retención deben confirmarse con la institución. No se presuponen reglas no verificadas.
 - **Inteligencia artificial y gestión académica:** permanecen fuera del alcance funcional del Sprint 2. Se conservan los requisitos RF10, RF15–RF22 y RF26 para futuras etapas.
+- **Decisión de alcance del 2026-12-01:** RF10 (HU07, asistencia de IA a la revisión documental), RF26 (HU19, asistente virtual), AC07/EQ-07 (tolerancia a fallos del proveedor de IA) y ADR-004 (integración de IA mediante interfaces y adaptadores) quedan **DIFERIDOS** a una etapa posterior. No se eliminan y permanecen en el backlog; no bloquean completar ni demostrar el flujo tradicional de matrícula. Los documentos de Sprint 1 se conservan como línea base histórica.
 - **Gestión de requisitos:** el modelo contempla conjuntos de requisitos versionados y asociados a las solicitudes. No se implementaron endpoints de administración de categorías, conjuntos y publicación durante el Sprint 2.
 - **Roles y autorización:** APODERADO y ADMINISTRADOR son roles iniciales propuestos, no una estructura institucional confirmada. La autorización se realiza en el backend. La validación integral con usuarios reales de Supabase y la definición del alcance administrativo individual siguen pendientes.
 - **Autenticación:** el backend cuenta con integración configurada para verificar tokens de Supabase Auth. Falta completar y documentar la validación de extremo a extremo con usuarios reales y sus roles asociados en la base de datos.
 - **Idempotencia:** el modelo contempla registros de idempotencia. La política completa de retención y su validación ante solicitudes concurrentes requieren pruebas adicionales.
-- **Flujo de matrícula:** se implementaron operaciones para crear, consultar, revisar, observar, subsanar, aprobar y rechazar solicitudes. Se verificaron escenarios funcionales, pero las pruebas concurrentes y la integridad bajo carga siguen pendientes.
-- **Aprobación:** la operación debe mantener la consistencia entre vacantes, matrícula, estado de solicitud, historial e idempotencia mediante una transacción. La validación específica de concurrencia sobre la última vacante todavía no se ha realizado.
+- **Flujo de matrícula:** se implementaron operaciones para crear, consultar, revisar, observar, subsanar, aprobar y rechazar solicitudes. Se reportó una ejecución real satisfactoria de los escenarios de integración de aprobación, incluidos casos concurrentes; falta conservar un informe reproducible. La integridad bajo carga sigue pendiente.
+- **Aprobación:** la operación mantiene la consistencia entre vacantes, matrícula, estado de solicitud e historial mediante una transacción. La prueba específica de concurrencia sobre la última vacante se reportó como satisfactoria; su informe reproducible no está archivado y la validación bajo carga sigue pendiente.
 - **Frontend:** interfaz inicial implementada; consulta el catalogo academico y las vacantes. Los demas flujos funcionales y su validacion movil siguen pendientes.
 - **Caché y almacenamiento:** la estrategia de caché y la integración completa de almacenamiento de documentos requieren implementación o verificación adicional.
 - **Despliegue y operación:** no se declara despliegue de producción ni capacidad operativa comprobada. La configuración de despliegue, observabilidad e integración continua permanece pendiente.
 
 Estos puntos deben actualizarse cuando existan decisiones institucionales confirmadas o nuevas evidencias de implementación y pruebas.
+
+La trazabilidad vigente y el estado de los elementos diferidos se mantienen en [MATRIZ_TRAZABILIDAD.md](../../MATRIZ_TRAZABILIDAD.md).

@@ -29,12 +29,17 @@ Este documento es el índice general de la documentación técnica. El contenido
 - [Informe de validación](sprint-2/06-pruebas-y-validacion/informe-validacion.md)
 - [Evidencias](sprint-2/evidencias/)
 
+### Trazabilidad y alcance vigente
+
+- [Matriz maestra de trazabilidad de los tres sprints](MATRIZ_TRAZABILIDAD.md)
+- **Decisión de alcance (2026-12-01):** RF10, RF26, AC07/EQ-07 y ADR-004 están DIFERIDOS a una etapa posterior. Se mantienen en el backlog y no bloquean el flujo tradicional de matrícula. Los documentos originales de Sprint 1 se conservan como línea base histórica.
+
 ### Sprint 3
 
-- [Etapa futura, alcance aún no definido](sprint-3/README.md)
+- [Planificación vigente y alcance pendiente de aprobación](sprint-3/README.md)
 
 El código de producto, cuando se autorice su implementación, residirá en [frontend](frontend/) y [backend](backend/), fuera de las carpetas de sprint.
 
 ## Estado
 
-La documentación de Sprint 2 describe el diseño esperado y los criterios que deberán verificarse. A la fecha de creación, los endpoints, interfaces, pruebas y stack son propuestas; no hay código implementado, resultados de carga ni evidencia de ejecución.
+La documentación de Sprint 2 incluye especificaciones y evidencia de implementación/validación de distinto alcance. Consulta la matriz maestra para distinguir lo documentado, implementado y verificado. Las propuestas no equivalen por sí solas a evidencia de cumplimiento.

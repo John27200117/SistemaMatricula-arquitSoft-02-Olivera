@@ -11,8 +11,10 @@ El sistema contempla solicitudes de matrícula, presentación y revisión
 de documentos, gestión de estudiantes, cursos y docentes, registro de
 asistencia y calificaciones, y generación de reportes.
 
-Se propone incorporar inteligencia artificial como apoyo a la revisión
-documental y a la atención de consultas.
+La línea base de Sprint 1 contempla inteligencia artificial para apoyar la
+revisión documental y la atención de consultas. Por decisión de alcance del
+2026-12-01, RF10 y RF26 quedan DIFERIDOS a una etapa posterior; se conservan
+en el backlog y no bloquean la integración actual del sistema de matrícula.
 
 ## Caso de estudio
 I.E.P. Javier Pérez de Cuéllar.
@@ -25,9 +27,9 @@ Arquitectura de tres capas: presentación, lógica de negocio y datos.
 El backend se organizará como un monolito modular.
 
 ## Documentación y sprints
-La documentación de Sprint 1 y la especificación del MVP de Sprint 2 están indexadas en [SDD.md](SDD.md). La documentación Sprint 1 está en `sprint-1/`; Sprint 2 está en `sprint-2/`. El código evolutivo se reservará para `frontend/` y `backend/`.
+La documentación de Sprint 1 y la especificación del MVP de Sprint 2 están indexadas en [SDD.md](SDD.md). La matriz maestra y el estado de trazabilidad están en [MATRIZ_TRAZABILIDAD.md](MATRIZ_TRAZABILIDAD.md). La línea base de Sprint 1 permanece en `sprint-1/`; Sprint 2 está en `sprint-2/`.
 
-La arquitectura y el stack de Sprint 2 son decisiones previstas para guiar la implementación. No hay todavía una aplicación funcional, endpoints publicados ni resultados de pruebas.
+El proyecto cuenta con una implementación parcial: el backend NestJS expone operaciones del módulo de matrícula y el frontend React consulta el catálogo y las vacantes. La matriz de trazabilidad distingue este avance de los flujos aún no integrados y de las pruebas todavía pendientes.
 
 ## Curso
 IS-488 Arquitectura de Software

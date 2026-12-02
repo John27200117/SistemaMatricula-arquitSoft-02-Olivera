@@ -2,6 +2,8 @@
 
 **Estado general:** VALIDACIÓN PARCIALMENTE EJECUTADA.
 
+**Alcance de IA:** Por decisión del 2026-12-01, RF10, RF26, AC07/EQ-07 y ADR-004 están **DIFERIDOS** a una etapa posterior. No se implementarán ni probarán en esta etapa y no bloquean la integración tradicional de matrícula. Permanecen en el backlog; esta decisión no equivale a cumplimiento ni eliminación. Véase la [matriz maestra de trazabilidad](../../MATRIZ_TRAZABILIDAD.md).
+
 Se han realizado pruebas unitarias, verificaciones funcionales del flujo de matrícula, pruebas preliminares de rendimiento sobre el endpoint de salud y una revisión visual de Swagger. Sin embargo, todavía existen pruebas de integración, concurrencia y carga objetivo pendientes.
 
 ## 1. Resumen de estado
@@ -9,11 +11,11 @@ Se han realizado pruebas unitarias, verificaciones funcionales del flujo de matr
 | Área | Método/herramienta | Estado | Evidencia |
 |---|---|---|---|
 | Reglas y dominio | Jest unitario | EJECUTADO | 7 suites y 32 pruebas aprobadas |
-| Persistencia y transacciones | Prisma + PostgreSQL | PARCIAL | Migraciones aplicadas y flujo de matrícula probado; faltan pruebas de integración específicas |
+| Persistencia y transacciones | Prisma + PostgreSQL | PARCIAL | Se reportaron seis escenarios reales de aprobación NEW_STUDENT satisfactorios en `matricula_test_clean`; falta archivar un informe reproducible. Otras integraciones permanecen pendientes. |
 | Contratos REST | Postman | EJECUTADO | Verificaciones funcionales del flujo de matrícula |
 | Rendimiento del endpoint de salud | k6 | EJECUTADO | Pruebas preliminares con 5, 20 y 50 VUs |
 | Carga mixta hasta 2.000 VUs | k6 | PENDIENTE | No ejecutada |
-| Integridad de última vacante | Prueba concurrente sobre DB de prueba | PENDIENTE | No ejecutada |
+| Integridad de última vacante | Prueba concurrente sobre DB de prueba | PARCIAL | El escenario de concurrencia de vacantes fue reportado como satisfactorio dentro de las seis pruebas reales; el resultado todavía no está archivado como informe reproducible. |
 | OpenAPI/Swagger | Revisión visual y exportación OpenAPI | VERIFICADO PARCIALMENTE | Swagger disponible, endpoints protegidos documentados con Bearer Auth, captura guardada y colección Postman exportada desde OpenAPI. Validación automatizada del contrato pendiente |
 | Cobertura | Reporte Jest/CI | PENDIENTE | Sin medición ni umbral aprobado |
 
@@ -72,8 +74,7 @@ Evidencia: `evidencias/04-swagger/README.md`.
 
 Quedan pendientes las siguientes actividades:
 
-- Pruebas de integración específicas con PostgreSQL para restricciones, relaciones y transacciones.
-- Pruebas concurrentes de aprobación sobre la última vacante disponible.
+- Archivar y hacer reproducible el informe de los seis escenarios de aprobación NEW_STUDENT ejecutados en PostgreSQL; ampliar la integración a otros casos según alcance.
 - Prueba de carga mixta de operaciones de matrícula, consultas y otras interacciones hasta el objetivo de 2.000 usuarios virtuales concurrentes.
 - Medición de cobertura de Jest y publicación de resultados mediante CI.
 - Validación automatizada del contrato OpenAPI.
@@ -97,6 +98,6 @@ Los umbrales de latencia, duración y porcentaje de errores todavía deben defin
 
 El Sprint 2 cuenta con evidencia de pruebas unitarias aprobadas, verificaciones funcionales del flujo de matrícula, revisión visual de Swagger y pruebas preliminares de rendimiento del endpoint de salud.
 
-Sin embargo, la validación integral todavía está pendiente. En particular, no se ha demostrado la integridad bajo concurrencia ni la capacidad de atender 2.000 usuarios virtuales concurrentes realizando operaciones representativas del sistema.
+Sin embargo, la validación integral todavía está pendiente. Se reportó una prueba específica satisfactoria de concurrencia de aprobación sobre la última vacante, pero falta conservar su informe reproducible. Tampoco se ha demostrado la capacidad de atender 2.000 usuarios virtuales concurrentes realizando operaciones representativas del sistema.
 
 Por tanto, no se afirma que el sistema cumpla todavía el objetivo de capacidad establecido. La validación final dependerá de ejecutar las pruebas pendientes y registrar sus resultados reproducibles.

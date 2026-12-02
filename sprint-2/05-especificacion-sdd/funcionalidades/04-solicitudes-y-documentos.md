@@ -47,7 +47,7 @@ Permitir registrar y consultar solicitudes de matrícula de un estudiante autori
 - Se debe definir la estrategia para coordinar PostgreSQL y almacenamiento de objetos, ya que no necesariamente comparten transacción.
 - La integridad de la asociación remitente/estudiante se refuerza con FK compuesta hacia `GUARDIAN_STUDENT`; el caso de uso valida adicionalmente la vigencia. La representación de vigencia depende de confirmación institucional y no se inventa un campo ahora.
 - `IDEMPOTENCY_RECORD` es la fuente común para claves y respuestas reproducibles. Para cargas se registra la operación, se almacena el archivo privado con referencia determinista, se persisten metadatos y se completa la operación; ante fallo se compensa el objeto o se deja para reconciliación. No se devuelve éxito con un archivo ausente o metadatos huérfanos.
-- IA queda fuera de este sprint; la revisión descrita es administrativa humana.
+- **DIFERIDO (decisión de alcance del 2026-12-01):** la asistencia de IA de RF10/HU07. La revisión descrita aquí es administrativa humana. RF10 se conserva en el backlog y no bloquea el flujo tradicional de matrícula.
 
 ## Criterios de aceptación
 
@@ -83,3 +83,5 @@ Permitir registrar y consultar solicitudes de matrícula de un estudiante autori
 El caso de uso de aplicación `RegistrarSolicitudUseCase` obtiene del actor y de datos confiables la situación validada y solicita al puerto de aplicación `RequirementConfigurationRepository` la versión publicada para esa situación/periodo. El caso de uso fija `requirement_set_id` en la solicitud y valida que la referencia coincida con periodo y vacante. Infraestructura implementa el puerto de lectura con Prisma/PostgreSQL y aplica las restricciones relacionales descritas en el modelo. El controlador traduce HTTP y no selecciona requisitos; el dominio recibe la versión ya resuelta y no consulta SQL ni proveedores externos. Los casos de uso para editar/publicar configuración solo se añadirían cuando se apruebe el alcance administrativo futuro.
 
 Ver [contratos REST](../contratos-api.md) y [interfaces](../interfaces-y-navegacion.md).
+
+La decisión de diferir RF10, RF26, AC07/EQ-07 y ADR-004, sin eliminarlos, está registrada en la [matriz maestra de trazabilidad](../../../MATRIZ_TRAZABILIDAD.md).

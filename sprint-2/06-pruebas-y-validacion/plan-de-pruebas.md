@@ -2,20 +2,20 @@
 
 **Estado general:** PLANIFICADO Y PARCIALMENTE EJECUTADO.
 
-El plan contempla la validación del MVP de matrícula. Se ejecutaron pruebas unitarias, verificaciones funcionales mediante Postman, pruebas preliminares de rendimiento sobre el endpoint de salud y una revisión visual de Swagger. Las pruebas de integración específicas, concurrencia y carga integral permanecen pendientes.
+El plan contempla la validación del MVP de matrícula. Se ejecutaron pruebas unitarias, verificaciones funcionales mediante Postman, pruebas preliminares de rendimiento sobre el endpoint de salud y una revisión visual de Swagger. Según el resultado reportado en el trabajo del proyecto, seis escenarios de integración reales de aprobación NEW_STUDENT se ejecutaron satisfactoriamente en `matricula_test_clean`; falta incorporar al repositorio un informe reproducible de esas ejecuciones. La carga integral y otras integraciones siguen pendientes.
 
 ## 1. Alcance
 
 Validar el MVP especificado: autenticación y roles, estudiantes, vacantes, solicitudes y documentos, revisión, resolución, consulta de estado e integridad concurrente.
 
-La IA y las funciones de gestión académica son futuras y no se consideran implementaciones verificadas de Sprint 2.
+La IA queda **DIFERIDA** por decisión de alcance del 2026-12-01: RF10, RF26, AC07/EQ-07 y ADR-004 se conservan en el backlog y no son bloqueantes para completar el sistema tradicional de matrícula. Las pruebas de tolerancia al fallo del proveedor (AC07/EQ-07) no forman parte de la validación de esta etapa. Las funciones de gestión académica fuera del MVP tampoco se consideran implementaciones verificadas de Sprint 2.
 
 ## 2. Niveles y herramientas
 
 | Nivel | Herramienta | Estado y cobertura |
 |---|---|---|
 | Unitario | Jest | EJECUTADO PARCIALMENTE. 7 suites y 32 pruebas aprobadas. Casos de uso de matrícula y endpoint de salud. |
-| Integración | Jest y PostgreSQL de prueba | PENDIENTE. Faltan pruebas específicas de repositorios, restricciones y transacciones reales. |
+| Integración | Jest y PostgreSQL de prueba | PARCIAL. Se reportaron seis escenarios reales de aprobación NEW_STUDENT satisfactorios; falta archivar el informe reproducible. Otras integraciones siguen pendientes. |
 | API | Postman | EJECUTADO. Verificaciones funcionales del flujo de matrícula y colección exportada. |
 | Carga | k6 | EJECUTADO PARCIALMENTE. Pruebas preliminares de 5, 20 y 50 VUs sobre el endpoint de salud. La carga mixta hasta 2.000 VUs está pendiente. |
 | Documentación API | Swagger/OpenAPI | VERIFICADO PARCIALMENTE. Documentación disponible y revisión visual realizada. Validación automatizada del contrato pendiente. |
