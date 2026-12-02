@@ -3,6 +3,7 @@ import 'dotenv/config';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../../../generated/prisma/client.js';
+import { resolvePrismaServiceDatabaseUrl } from './local-database-url.js';
 
 const logger = new Logger('PrismaService');
 
@@ -12,10 +13,7 @@ export class PrismaService
   implements OnModuleInit, OnModuleDestroy
 {
   constructor() {
-    const connectionString = process.env.DATABASE_URL;
-    if (!connectionString) {
-      throw new Error('DATABASE_URL must be configured to initialize Prisma.');
-    }
+    const connectionString = resolvePrismaServiceDatabaseUrl(process.env);
 
     super({
       adapter: new PrismaPg({ connectionString }),
