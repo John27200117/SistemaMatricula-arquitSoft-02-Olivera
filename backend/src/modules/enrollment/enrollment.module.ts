@@ -9,7 +9,9 @@ import { CreateVacancyUseCase } from './application/create-vacancy.use-case.js';
 import { UpdateVacancyCapacityUseCase } from './application/update-vacancy-capacity.use-case.js';
 import { GetVacanciesUseCase } from './application/get-vacancies.use-case.js';
 import { CreateEnrollmentRequestUseCase } from './application/create-enrollment-request.use-case.js';
+import { CreateNewStudentEnrollmentRequestUseCase } from './application/create-new-student-enrollment-request.use-case.js';
 import { GetEnrollmentRequestsUseCase } from './application/get-enrollment-requests.use-case.js';
+import { GetOwnEnrollmentRequestUseCase } from './application/get-own-enrollment-request.use-case.js';
 import { StartReviewUseCase } from './application/start-review.use-case.js';
 import { GetEnrollmentRequestByIdUseCase } from './application/get-enrollment-request-by-id.use-case.js';
 
@@ -42,7 +44,9 @@ import { SupabaseAuthModule } from '../../shared/infrastructure/auth/supabase-au
     UpdateVacancyCapacityUseCase,
     GetVacanciesUseCase,
     CreateEnrollmentRequestUseCase,
+    CreateNewStudentEnrollmentRequestUseCase,
     GetEnrollmentRequestsUseCase,
+    GetOwnEnrollmentRequestUseCase,
     StartReviewUseCase,
     ObserveEnrollmentRequestUseCase,
     ResubmitEnrollmentRequestUseCase,

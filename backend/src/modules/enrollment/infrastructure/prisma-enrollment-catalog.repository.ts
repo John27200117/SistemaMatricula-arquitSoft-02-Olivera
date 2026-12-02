@@ -203,7 +203,11 @@ export class PrismaEnrollmentCatalogRepository
     return this.prisma.$transaction(async (transaction) => {
       const lockKey = `VACANCY:${input.periodId}:${input.sectionId}`;
       await transaction.$queryRaw`
-        SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))
+        WITH advisory_lock AS MATERIALIZED (
+          SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))
+        )
+        SELECT 1::integer AS acquired
+        FROM advisory_lock
       `;
 
       const existing = await transaction.vacancy.findFirst({

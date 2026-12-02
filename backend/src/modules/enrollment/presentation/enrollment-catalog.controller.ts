@@ -2,15 +2,19 @@
   Body,
   Controller,
   Get,
+  Headers,
   Patch,
   Param,
   ParseUUIDPipe,
   Post,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import {
   ApiBearerAuth,
   ApiCreatedResponse,
+  ApiHeader,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
@@ -20,8 +24,11 @@ import { GetEnrollmentTypesUseCase } from '../application/get-enrollment-types.u
 import { GetAcademicCatalogUseCase } from '../application/get-academic-catalog.use-case.js';
 import { GetVacanciesUseCase } from '../application/get-vacancies.use-case.js';
 import { CreateEnrollmentRequestUseCase } from '../application/create-enrollment-request.use-case.js';
+import { CreateNewStudentEnrollmentRequestUseCase } from '../application/create-new-student-enrollment-request.use-case.js';
 import { GetEnrollmentRequestsUseCase } from '../application/get-enrollment-requests.use-case.js';
+import { GetOwnEnrollmentRequestUseCase } from '../application/get-own-enrollment-request.use-case.js';
 import { CreateEnrollmentRequestDto } from './dto/create-enrollment-request.dto.js';
+import { CreateNewStudentEnrollmentRequestDto } from './dto/create-new-student-enrollment-request.dto.js';
 import { AcademicCatalogResponseDto } from './dto/academic-catalog-response.dto.js';
 import { VacancyResponseDto } from './dto/vacancy-response.dto.js';
 import { SectionResponseDto } from './dto/section-response.dto.js';
@@ -61,7 +68,9 @@ export class EnrollmentCatalogController {
     private readonly createVacancy: CreateVacancyUseCase,
     private readonly updateVacancyCapacity: UpdateVacancyCapacityUseCase,
     private readonly createEnrollmentRequest: CreateEnrollmentRequestUseCase,
+    private readonly createNewStudentEnrollmentRequest: CreateNewStudentEnrollmentRequestUseCase,
     private readonly getEnrollmentRequests: GetEnrollmentRequestsUseCase,
+    private readonly getOwnEnrollmentRequest: GetOwnEnrollmentRequestUseCase,
     private readonly startReview: StartReviewUseCase,
     private readonly observeEnrollmentRequest: ObserveEnrollmentRequestUseCase,
     private readonly resubmitEnrollmentRequest: ResubmitEnrollmentRequestUseCase,
@@ -140,12 +149,43 @@ export class EnrollmentCatalogController {
   @ApiBearerAuth()
   @Roles('APODERADO')
   @ApiOperation({ summary: 'Registra una solicitud de matrícula' })
+  @ApiHeader({ name: 'Idempotency-Key', required: true, description: 'Clave única del intento (8–128 caracteres alfanuméricos o . _ ~ -).' })
   @ApiCreatedResponse({ description: 'Solicitud registrada correctamente.' })
   createRequest(
     @Body() dto: CreateEnrollmentRequestDto,
     @CurrentUser() user: AuthenticatedUser,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Res({ passthrough: true }) response: Response,
   ) {
-    return this.createEnrollmentRequest.execute(dto, user.id);
+    return this.createEnrollmentRequest.execute(dto, user.id, idempotencyKey)
+      .then((outcome) => {
+        response.status(outcome.status);
+        response.setHeader('Content-Type', 'application/json; charset=utf-8');
+        if (outcome.replayed) response.setHeader('Idempotency-Replayed', 'true');
+        return outcome.body;
+      });
+  }
+
+  @Post('enrollment-requests/new-student')
+  @UseGuards(SupabaseAuthGuard, RolesGuard)
+  @ApiBearerAuth()
+  @Roles('APODERADO')
+  @ApiOperation({ summary: 'Registra una solicitud de matrícula para un alumno nuevo' })
+  @ApiHeader({ name: 'Idempotency-Key', required: true, description: 'Clave única del intento (8–128 caracteres alfanuméricos o . _ ~ -).' })
+  @ApiCreatedResponse({ description: 'Solicitud de alumno nuevo registrada correctamente.' })
+  createNewStudentRequest(
+    @Body() dto: CreateNewStudentEnrollmentRequestDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return this.createNewStudentEnrollmentRequest.execute(dto, user.id, idempotencyKey)
+      .then((outcome) => {
+        response.status(outcome.status);
+        response.setHeader('Content-Type', 'application/json; charset=utf-8');
+        if (outcome.replayed) response.setHeader('Idempotency-Replayed', 'true');
+        return outcome.body;
+      });
   }
 
   @Get('enrollment-requests')
@@ -197,8 +237,22 @@ export class EnrollmentCatalogController {
   resubmitRequest(
     @Param('id') id: string,
     @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: ResubmitEnrollmentRequestDto = {},
   ) {
-    return this.resubmitEnrollmentRequest.execute(id, user.id);
+    return this.resubmitEnrollmentRequest.execute(id, user.id, dto.applicant);
+  }
+
+  @Get('enrollment-requests/:id/mine')
+  @UseGuards(SupabaseAuthGuard, RolesGuard)
+  @ApiBearerAuth()
+  @Roles('APODERADO')
+  @ApiOperation({ summary: 'Consulta una solicitud propia y sus observaciones' })
+  @ApiOkResponse({ description: 'Solicitud propia y observaciones administrativas visibles al apoderado.' })
+  getOwnEnrollmentRequestHandler(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.getOwnEnrollmentRequest.execute(id, user.id);
   }
   
   @Post('enrollment-requests/:id/approve')
@@ -210,10 +264,11 @@ export class EnrollmentCatalogController {
   approveRequest(
     @Param('id') id: string,
     @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: ApproveEnrollmentRequestDto = {},
   ) {
     return this.approveEnrollmentRequest.execute(id, {
       actorUserId: user.id,
-    });
+    }, dto);
   }
   
   @Post('enrollment-requests/:id/reject')

@@ -49,12 +49,24 @@ model UserRole {
 }
 
 model Student {
-  id            String              @id @default(uuid()) @db.Uuid
-  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
-  guardianLinks GuardianStudent[]   @relation("StudentGuardians")
-  requests      EnrollmentRequest[]
-  enrollments   Enrollment[]
+  id              String              @id @default(uuid()) @db.Uuid
+  givenNames      String?             @map("given_names") @db.Text
+  paternalSurname String?             @map("paternal_surname") @db.Text
+  maternalSurname String?             @map("maternal_surname") @db.Text
+  documentType    String?             @map("document_type") @db.Text
+  documentNumber  String?             @map("document_number") @db.Text
+  birthDate       DateTime?           @map("birth_date") @db.Date
+  sex             String?             @db.Text
+  birthPlace      String?             @map("birth_place") @db.Text
+  department      String?             @db.Text
+  province        String?             @db.Text
+  district        String?             @db.Text
+  address         String?             @db.Text
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  guardianLinks   GuardianStudent[]   @relation("StudentGuardians")
+  requests        EnrollmentRequest[]
+  enrollments     Enrollment[]
 
   @@map("STUDENT")
 }
@@ -183,7 +195,8 @@ model Vacancy {
 
 model EnrollmentRequest {
   id                String            @id @default(uuid()) @db.Uuid
-  studentId         String            @map("student_id") @db.Uuid
+  requestKind       String?           @map("request_kind") @db.Text
+  studentId         String?           @map("student_id") @db.Uuid
   submittedByUserId String            @map("submitted_by_user_id") @db.Uuid
   vacancyId         String            @map("vacancy_id") @db.Uuid
   periodId          String            @map("period_id") @db.Uuid
@@ -191,12 +204,13 @@ model EnrollmentRequest {
   status            String            @default("PENDIENTE") @db.Text
   createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
-  student           Student           @relation(fields: [studentId], references: [id], onDelete: Restrict, map: "enrollment_request_student_fk")
+  student           Student?          @relation(fields: [studentId], references: [id], onDelete: Restrict, map: "enrollment_request_student_fk")
   submittedBy       UserAccount       @relation("RequestSubmitter", fields: [submittedByUserId], references: [id], onDelete: Restrict, map: "enrollment_request_submitter_fk")
-  guardianStudent   GuardianStudent   @relation(fields: [submittedByUserId, studentId], references: [guardianUserId, studentId], onDelete: Restrict, map: "enrollment_request_guardian_student_fk")
+  guardianStudent   GuardianStudent?  @relation(fields: [submittedByUserId, studentId], references: [guardianUserId, studentId], onDelete: Restrict, map: "enrollment_request_guardian_student_fk")
   academicPeriod    AcademicPeriod    @relation(fields: [periodId], references: [id], onDelete: Restrict, map: "enrollment_request_period_fk")
   vacancy           Vacancy           @relation(fields: [vacancyId, periodId], references: [id, periodId], onDelete: Restrict, map: "enrollment_request_vacancy_period_fk")
   requirementSet    RequirementSet    @relation(fields: [requirementSetId, periodId], references: [id, academicPeriodId], onDelete: Restrict, map: "enrollment_request_requirement_set_period_fk")
+  applicant         EnrollmentRequestApplicant?
   documents         RequestDocument[]
   reviews           RequestReview[]
   enrollment        Enrollment?
@@ -209,12 +223,24 @@ model EnrollmentRequest {
   @@map("ENROLLMENT_REQUEST")
 }
 
+model EnrollmentRequestApplicant {
+  id            String            @id @default(uuid()) @db.Uuid
+  requestId     String            @unique(map: "enrollment_request_applicant_request_uq") @map("request_id") @db.Uuid
+  submittedData Json              @map("submitted_data") @db.JsonB
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  request       EnrollmentRequest @relation(fields: [requestId], references: [id], onDelete: Restrict, map: "enrollment_request_applicant_request_fk")
+
+  @@map("ENROLLMENT_REQUEST_APPLICANT")
+}
+
 model RequestDocument {
   id                   String              @id @default(uuid()) @db.Uuid
   requestId            String              @map("request_id") @db.Uuid
   requirementSetId     String              @map("requirement_set_id") @db.Uuid
   requirementSetItemId String?             @map("requirement_set_item_id") @db.Uuid
   storageKey           String              @unique(map: "request_document_storage_key_uq") @map("storage_key") @db.Text
+  category             String?             @db.Text
   version              Int
   uploadedAt           DateTime            @default(now()) @map("uploaded_at") @db.Timestamptz(6)
   request              EnrollmentRequest   @relation(fields: [requestId, requirementSetId], references: [id, requirementSetId], onDelete: Restrict, map: "request_document_request_set_fk")
