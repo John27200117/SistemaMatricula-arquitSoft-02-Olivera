@@ -9,6 +9,8 @@ const FORBIDDEN_ROUTING_PARAMETERS = new Set([
   'dbname',
   'database',
   'service',
+  'target_session_attrs',
+  'load_balance_hosts',
 ]);
 const FORBIDDEN_TEST_ROUTING_PARAMETERS = new Set([
   ...FORBIDDEN_ROUTING_PARAMETERS,
@@ -71,7 +73,23 @@ export function assertMatriculaTestUrl(
   value: string | undefined,
   variableName: 'MATRICULA_TEST_DATABASE_URL' = 'MATRICULA_TEST_DATABASE_URL',
 ): string {
-  const errorMessage = `${variableName} must target matricula_test_clean on localhost or 127.0.0.1:5433.`;
+  return assertLocalDatabaseUrl(value, variableName, ALLOWED_TEST_DATABASE);
+}
+
+export function assertMatriculaTestShadowUrl(value: string | undefined): string {
+  return assertLocalDatabaseUrl(
+    value,
+    'MATRICULA_TEST_SHADOW_DATABASE_URL',
+    'matricula_test_clean_shadow',
+  );
+}
+
+function assertLocalDatabaseUrl(
+  value: string | undefined,
+  variableName: string,
+  expectedDatabase: string,
+): string {
+  const errorMessage = `${variableName} must target ${expectedDatabase} on localhost or 127.0.0.1:5433.`;
 
   if (!value) {
     throw new Error(`${variableName} is required; ${errorMessage}`);
@@ -98,7 +116,7 @@ export function assertMatriculaTestUrl(
     !protocolAllowed ||
     !hostAllowed ||
     parsed.port !== ALLOWED_PORT ||
-    database !== ALLOWED_TEST_DATABASE ||
+    database !== expectedDatabase ||
     parsed.hash !== '' ||
     hasRoutingOverride
   ) {

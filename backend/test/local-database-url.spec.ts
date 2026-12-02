@@ -1,5 +1,6 @@
 import {
   assertMatriculaDevUrl,
+  assertMatriculaTestShadowUrl,
   assertMatriculaTestUrl,
   resolvePrismaConfigDatabaseUrl,
   resolvePrismaServiceDatabaseUrl,
@@ -100,6 +101,14 @@ describe('assertMatriculaTestUrl', () => {
     expect(validationError).toBeInstanceOf(Error);
     expect(validationError?.message).not.toContain('fake_password');
     expect(validationError?.message).not.toContain(url);
+  });
+
+  it('accepts only the dedicated local test shadow database', () => {
+    const shadowUrl = 'postgresql://local_user:fake_password@localhost:5433/matricula_test_clean_shadow?schema=public';
+    expect(assertMatriculaTestShadowUrl(shadowUrl)).toBe(shadowUrl);
+    expect(() => assertMatriculaTestShadowUrl(
+      'postgresql://local_user:fake_password@localhost:5433/matricula_test_clean',
+    )).toThrow(/MATRICULA_TEST_SHADOW_DATABASE_URL must target matricula_test_clean_shadow/);
   });
 
   it('rejects missing or malformed test URLs without exposing input', () => {

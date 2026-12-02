@@ -28,3 +28,4 @@ Thumbs.db
 backend/.agents/
 backend/.claude/
 backend/.windsurf/
+backend/prisma/link-local-admin.ts
