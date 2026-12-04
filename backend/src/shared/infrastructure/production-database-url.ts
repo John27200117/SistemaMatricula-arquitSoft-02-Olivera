@@ -35,7 +35,7 @@ export function assertSupabaseProductionDatabaseUrl(
   const sslModes = parsed.searchParams.getAll('sslmode');
   const schemas = parsed.searchParams.getAll('schema');
   const sslMode = sslModes[0]?.toLowerCase();
-  const sslRequired = ['require', 'verify-ca', 'verify-full'].includes(sslMode ?? '');
+  const sslRequired = sslMode === 'verify-full';
   const hasRoutingOverride = queryKeys.some((key) =>
     FORBIDDEN_ROUTING_PARAMETERS.has(key.toLowerCase()),
   );
@@ -60,7 +60,7 @@ export function assertSupabaseProductionDatabaseUrl(
     (!isDirectConnection && !isSessionPooler)
   ) {
     throw new Error(
-      `${variableName} must use SSL and target the configured Supabase project database via direct or session-mode connection.`,
+      `${variableName} must use sslmode=verify-full and target the configured Supabase project database via direct or session-mode connection.`,
     );
   }
 

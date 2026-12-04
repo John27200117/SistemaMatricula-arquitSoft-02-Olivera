@@ -1,3 +1,4 @@
+import { TLSSocket } from 'node:tls';
 import {
   EXPECTED_DEMO_PROJECT_REF,
   ProductionPreflightDiagnostic,
@@ -8,7 +9,7 @@ import {
   type ReadOnlyPostgresClient,
 } from './production-postgres-preflight.js';
 
-const databaseUrl = `postgresql://postgres:fake-password@db.${EXPECTED_DEMO_PROJECT_REF}.supabase.co:5432/postgres?sslmode=require`;
+const databaseUrl = `postgresql://postgres:fake-password@db.${EXPECTED_DEMO_PROJECT_REF}.supabase.co:5432/postgres?sslmode=verify-full`;
 const validEnvironment = {
   DIRECT_URL: databaseUrl,
   SUPABASE_DEMO_PROJECT_REF: EXPECTED_DEMO_PROJECT_REF,
@@ -20,6 +21,13 @@ interface FakeClient extends ReadOnlyPostgresClient {
   ended: boolean;
 }
 
+function createTlsSocket(authorized = true, authorizationError?: Error): TLSSocket {
+  const socket = Object.create(TLSSocket.prototype) as TLSSocket;
+  Object.defineProperty(socket, 'authorized', { value: authorized });
+  Object.defineProperty(socket, 'authorizationError', { value: authorizationError });
+  return socket;
+}
+
 function createClient(rows: Record<string, unknown>[][] = []): FakeClient {
   const queries: string[] = [];
   let queryIndex = 0;
@@ -27,6 +35,7 @@ function createClient(rows: Record<string, unknown>[][] = []): FakeClient {
     queries,
     connected: false,
     ended: false,
+    connection: { stream: createTlsSocket() },
     async connect() {
       client.connected = true;
     },
@@ -39,6 +48,16 @@ function createClient(rows: Record<string, unknown>[][] = []): FakeClient {
     },
   };
   return client;
+}
+
+async function captureDiagnostic(promise: Promise<unknown>): Promise<ProductionPreflightDiagnostic> {
+  try {
+    await promise;
+  } catch (error) {
+    expect(error).toBeInstanceOf(ProductionPreflightDiagnostic);
+    return error as ProductionPreflightDiagnostic;
+  }
+  throw new Error('Expected preflight diagnostic was not raised.');
 }
 
 describe('production PostgreSQL preflight', () => {
@@ -63,8 +82,8 @@ describe('production PostgreSQL preflight', () => {
   });
 
   it.each([
-    'postgresql://postgres:fake-password@localhost:5433/matricula_dev?sslmode=require',
-    `postgresql://postgres:fake-password@db.${EXPECTED_DEMO_PROJECT_REF}.supabase.co:5432/matricula_test_clean?sslmode=require`,
+    'postgresql://postgres:fake-password@localhost:5433/matricula_dev?sslmode=verify-full',
+    `postgresql://postgres:fake-password@db.${EXPECTED_DEMO_PROJECT_REF}.supabase.co:5432/matricula_test_clean?sslmode=verify-full`,
     `postgresql://postgres:fake-password@db.${EXPECTED_DEMO_PROJECT_REF}.supabase.co:5432/postgres`,
   ])('rejects non-authorized targets without connecting', async (DIRECT_URL) => {
     const client = createClient();
@@ -88,20 +107,70 @@ describe('production PostgreSQL preflight', () => {
     expect(client.queries).toHaveLength(2);
     expect(client.queries.every((query) => /^\s*SELECT\b/i.test(query))).toBe(true);
     expect(result.identity).toMatchObject({ database: 'postgres', schema: 'public', ssl: true });
+    expect(result.checks).toEqual({
+      databaseMatches: true,
+      schemaMatches: true,
+      clientUsesTls: true,
+      caAndHostnameVerified: true,
+      postgresReportsTls: true,
+      configuredProjectRefMatches: true,
+    });
     expect(result.tables).toEqual(['_prisma_migrations', 'student']);
     expect(client.ended).toBe(true);
   });
 
   it.each([
-    { database: 'other', user: 'postgres', version: 'PostgreSQL 16', schema: 'public', ssl: true },
-    { database: 'postgres', user: 'postgres', version: 'PostgreSQL 16', schema: 'private', ssl: true },
-    { database: 'postgres', user: 'postgres', version: 'PostgreSQL 16', schema: 'public', ssl: false },
-  ])('rejects an unexpected database identity, schema, or TLS state', async (identity) => {
+    { database: 'other', version: 'PostgreSQL 16', schema: 'public', ssl: true },
+    { database: 'postgres', version: 'PostgreSQL 16', schema: 'private', ssl: true },
+    { database: 'postgres', version: 'PostgreSQL 16', schema: 'public', ssl: false },
+  ])('reports each failed identity/TLS check without sensitive connection details', async (identity) => {
     const client = createClient([[identity]]);
 
-    await expect(inspectProductionDatabase(client, validEnvironment)).rejects.toThrow(/identity/);
+    const error = await captureDiagnostic(inspectProductionDatabase(client, validEnvironment));
+    expect(error).toMatchObject({ phase: 'database identity verification', category: 'identity verification' });
+    expect(error.identityChecks).toMatchObject({
+      databaseMatches: identity.database === 'postgres',
+      schemaMatches: identity.schema === 'public',
+      clientUsesTls: true,
+      caAndHostnameVerified: true,
+      postgresReportsTls: identity.ssl === true,
+      configuredProjectRefMatches: true,
+    });
+    expect(formatPreflightDiagnostic(error)).not.toMatch(/postgresql:|password|hostname=.*|user=/i);
     expect(client.queries).toHaveLength(1);
     expect(client.ended).toBe(true);
+  });
+
+  it('distinguishes an unverified TLS peer from PostgreSQL transport encryption', async () => {
+    const client = createClient([[
+      { database: 'postgres', version: 'PostgreSQL 16', schema: 'public', ssl: true },
+    ]]);
+    client.connection = { stream: createTlsSocket(false, new Error('authorization failed')) };
+
+    const error = await captureDiagnostic(inspectProductionDatabase(client, validEnvironment));
+    expect(error.identityChecks).toMatchObject({
+      databaseMatches: true,
+      schemaMatches: true,
+      clientUsesTls: true,
+      caAndHostnameVerified: false,
+      postgresReportsTls: true,
+      configuredProjectRefMatches: true,
+    });
+    expect(formatPreflightDiagnostic(error)).not.toContain('authorization failed');
+  });
+
+  it('reports when the client stream is not TLS even if pg_stat_ssl says TLS', async () => {
+    const client = createClient([[
+      { database: 'postgres', version: 'PostgreSQL 16', schema: 'public', ssl: true },
+    ]]);
+    client.connection = { stream: {} };
+
+    const error = await captureDiagnostic(inspectProductionDatabase(client, validEnvironment));
+    expect(error.identityChecks).toMatchObject({
+      clientUsesTls: false,
+      caAndHostnameVerified: false,
+      postgresReportsTls: true,
+    });
   });
 
   it('reports a TLS failure phase and code without exposing endpoint details', async () => {

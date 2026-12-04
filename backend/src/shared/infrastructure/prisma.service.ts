@@ -4,8 +4,27 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../../../generated/prisma/client.js';
 import { resolvePrismaServiceDatabaseUrl } from './local-database-url.js';
+import {
+  createSecureSupabasePoolConfig,
+  readSupabaseDatabaseCaCertificate,
+} from './production-postgres-tls.js';
 
 const logger = new Logger('PrismaService');
+
+/** Builds the PrismaPg adapter while keeping production TLS options explicit. */
+export function createPrismaServiceAdapter(
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+): PrismaPg {
+  const connectionString = resolvePrismaServiceDatabaseUrl(environment);
+  const adapterConfig = environment.NODE_ENV === 'production'
+    ? createSecureSupabasePoolConfig(
+        connectionString,
+        readSupabaseDatabaseCaCertificate(environment.SUPABASE_DB_CA_CERT_PATH),
+      )
+    : { connectionString };
+
+  return new PrismaPg(adapterConfig);
+}
 
 @Injectable()
 export class PrismaService
@@ -13,10 +32,8 @@ export class PrismaService
   implements OnModuleInit, OnModuleDestroy
 {
   constructor() {
-    const connectionString = resolvePrismaServiceDatabaseUrl(process.env);
-
     super({
-      adapter: new PrismaPg({ connectionString }),
+      adapter: createPrismaServiceAdapter(),
     });
   }
 

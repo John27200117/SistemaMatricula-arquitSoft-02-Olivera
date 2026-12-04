@@ -1,8 +1,13 @@
 import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { TLSSocket } from 'node:tls';
 import { fileURLToPath } from 'node:url';
 import { Client } from 'pg';
 import { assertSupabaseProductionDatabaseUrl } from '../src/shared/infrastructure/production-database-url.js';
+import {
+  createSecureSupabasePoolConfig,
+  readSupabaseDatabaseCaCertificate,
+} from '../src/shared/infrastructure/production-postgres-tls.js';
 
 export const EXPECTED_DEMO_PROJECT_REF = 'iekhbecgwbznxdpmncvz';
 const EXPECTED_DATABASE = 'postgres';
@@ -12,6 +17,7 @@ const EXPECTED_MIGRATION_COUNT = 7;
 export interface ProductionPreflightEnvironment {
   DIRECT_URL?: string;
   SUPABASE_DEMO_PROJECT_REF?: string;
+  SUPABASE_DB_CA_CERT_PATH?: string;
 }
 
 export interface QueryResultLike {
@@ -22,14 +28,23 @@ export interface ReadOnlyPostgresClient {
   connect(): Promise<unknown>;
   query(sql: string): Promise<QueryResultLike>;
   end(): Promise<void>;
+  connection?: { stream?: unknown };
 }
 
 export interface DatabaseIdentity {
   database: string;
-  user: string;
   version: string;
   schema: string;
   ssl: boolean;
+}
+
+export interface DatabaseIdentityChecks {
+  databaseMatches: boolean;
+  schemaMatches: boolean;
+  clientUsesTls: boolean;
+  caAndHostnameVerified: boolean;
+  postgresReportsTls: boolean;
+  configuredProjectRefMatches: boolean;
 }
 
 export type PreflightFailurePhase =
@@ -73,11 +88,13 @@ export class ProductionPreflightDiagnostic extends Error {
   readonly errorCode?: string;
   readonly phase: PreflightFailurePhase;
   readonly category: PreflightFailureCategory;
+  readonly identityChecks?: DatabaseIdentityChecks;
 
   constructor(
     phase: PreflightFailurePhase,
     category: PreflightFailureCategory,
     originalError: unknown,
+    identityChecks?: DatabaseIdentityChecks,
   ) {
     const record = typeof originalError === 'object' && originalError !== null
       ? originalError as { name?: unknown; code?: unknown; message?: unknown }
@@ -91,6 +108,7 @@ export class ProductionPreflightDiagnostic extends Error {
     this.name = 'ProductionPreflightDiagnostic';
     this.phase = phase;
     this.category = category;
+    this.identityChecks = identityChecks;
     this.errorType = safeErrorField(record?.name, 'Error');
     const code = safeErrorField(record?.code, '');
     if (code) this.errorCode = code;
@@ -99,7 +117,41 @@ export class ProductionPreflightDiagnostic extends Error {
 
 export function formatPreflightDiagnostic(error: ProductionPreflightDiagnostic): string {
   const code = error.errorCode ? ` code=${error.errorCode}` : '';
-  return `Production PostgreSQL preflight failed: phase=${error.phase}; category=${error.category}; type=${error.errorType}${code}; message=${error.message}`;
+  const checks = error.identityChecks
+    ? `; checks=${formatIdentityChecks(error.identityChecks)}`
+    : '';
+  return `Production PostgreSQL preflight failed: phase=${error.phase}; category=${error.category}; type=${error.errorType}${code}; message=${error.message}${checks}`;
+}
+
+function formatIdentityChecks(checks: DatabaseIdentityChecks): string {
+  return [
+    `current_database=${checks.databaseMatches}`,
+    `current_schema=${checks.schemaMatches}`,
+    `client_tls=${checks.clientUsesTls}`,
+    `ca_hostname_verified=${checks.caAndHostnameVerified}`,
+    `pg_stat_ssl=${checks.postgresReportsTls}`,
+    `configured_project_ref=${checks.configuredProjectRefMatches}`,
+  ].join(',');
+}
+
+function inspectClientTls(client: ReadOnlyPostgresClient): {
+  clientUsesTls: boolean;
+  caAndHostnameVerified: boolean;
+} {
+  const stream = (client as ReadOnlyPostgresClient & {
+    connection?: { stream?: unknown };
+  }).connection?.stream;
+  if (!(stream instanceof TLSSocket)) {
+    return { clientUsesTls: false, caAndHostnameVerified: false };
+  }
+
+  return {
+    clientUsesTls: true,
+    // The client is created with the configured CA, rejectUnauthorized=true,
+    // and Node's default hostname verifier. `authorized` is true only after
+    // that TLS peer verification succeeds.
+    caAndHostnameVerified: stream.authorized === true && !stream.authorizationError,
+  };
 }
 
 function connectionFailureCategory(error: unknown): PreflightFailureCategory {
@@ -132,11 +184,24 @@ export function resolveProductionPreflightUrl(
   );
 }
 
+/** Creates the preflight client with the explicit CA and strict hostname verification. */
+export function createProductionPreflightClient(
+  environment: ProductionPreflightEnvironment,
+): Client {
+  const connectionString = resolveProductionPreflightUrl(environment);
+  const ca = readSupabaseDatabaseCaCertificate(environment.SUPABASE_DB_CA_CERT_PATH);
+  return new Client({
+    ...createSecureSupabasePoolConfig(connectionString, ca),
+    application_name: 'sistema-matricula-production-preflight',
+    connectionTimeoutMillis: 10_000,
+  });
+}
+
 /** Executes read-only identity and public-table inspection queries. */
 export async function inspectProductionDatabase(
   client: ReadOnlyPostgresClient,
   environment: ProductionPreflightEnvironment,
-): Promise<{ identity: DatabaseIdentity; tables: string[] }> {
+): Promise<{ identity: DatabaseIdentity; tables: string[]; checks: DatabaseIdentityChecks }> {
   try {
     resolveProductionPreflightUrl(environment);
   } catch (error) {
@@ -150,7 +215,6 @@ export async function inspectProductionDatabase(
     const identityResult = await client.query(`
       SELECT
         current_database() AS database,
-        current_user AS "user",
         version() AS version,
         current_schema() AS schema,
         COALESCE((
@@ -160,17 +224,24 @@ export async function inspectProductionDatabase(
         ), FALSE) AS ssl
     `);
     const identity = identityResult.rows[0] as unknown as DatabaseIdentity | undefined;
+    const tls = inspectClientTls(client);
+    const checks: DatabaseIdentityChecks = {
+      databaseMatches: identity?.database === EXPECTED_DATABASE,
+      schemaMatches: identity?.schema === EXPECTED_SCHEMA,
+      clientUsesTls: tls.clientUsesTls,
+      caAndHostnameVerified: tls.caAndHostnameVerified,
+      postgresReportsTls: identity?.ssl === true,
+      // resolveProductionPreflightUrl above already checked the fixed project
+      // ref and the URL's allowed direct/session-pooler destination.
+      configuredProjectRefMatches: true,
+    };
 
-    if (
-      !identity ||
-      identity.database !== EXPECTED_DATABASE ||
-      identity.schema !== EXPECTED_SCHEMA ||
-      identity.ssl !== true
-    ) {
+    if (Object.values(checks).some((passed) => !passed)) {
       throw new ProductionPreflightDiagnostic(
         'database identity verification',
         'identity verification',
         new Error('Connected database identity, schema, or TLS state did not match the preflight requirements.'),
+        checks,
       );
     }
 
@@ -184,8 +255,9 @@ export async function inspectProductionDatabase(
     `);
 
     return {
-      identity,
+      identity: identity!,
       tables: tablesResult.rows.map((row) => String(row.name)),
+      checks,
     };
   } catch (error) {
     if (error instanceof ProductionPreflightDiagnostic) throw error;
@@ -206,20 +278,14 @@ export function countLocalMigrations(): number {
 }
 
 async function main(): Promise<void> {
-  let connectionString: string;
+  let client: Client;
   try {
-    connectionString = resolveProductionPreflightUrl(process.env);
+    client = createProductionPreflightClient(process.env);
   } catch (error) {
-    throw new ProductionPreflightDiagnostic('configuration validation', 'local validation', error);
+    throw new ProductionPreflightDiagnostic('configuration validation', 'TLS', error);
   }
-  const client = new Client({
-    connectionString,
-    ssl: { rejectUnauthorized: true },
-    application_name: 'sistema-matricula-production-preflight',
-    connectionTimeoutMillis: 10_000,
-  });
 
-  const { identity, tables } = await inspectProductionDatabase(client, process.env);
+  const { identity, tables, checks } = await inspectProductionDatabase(client, process.env);
   let migrationCount: number;
   try {
     migrationCount = countLocalMigrations();
@@ -235,8 +301,7 @@ async function main(): Promise<void> {
   }
 
   console.log(`Verified Supabase demo project ref: ${EXPECTED_DEMO_PROJECT_REF}`);
-  console.log(`Database: ${identity.database}; schema: ${identity.schema}; TLS: enabled`);
-  console.log(`Database user: ${identity.user}`);
+  console.log(`Identity checks: ${formatIdentityChecks(checks)}`);
   console.log(`PostgreSQL version: ${identity.version}`);
   console.log(`Public tables (${tables.length}): ${tables.length ? tables.join(', ') : '(none)'}`);
   console.log(`Local Prisma migrations: ${migrationCount}; next step is read-only prisma migrate status.`);
