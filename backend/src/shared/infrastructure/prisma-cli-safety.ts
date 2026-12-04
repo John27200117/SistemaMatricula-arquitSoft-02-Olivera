@@ -102,3 +102,15 @@ export function inspectPrismaCliArguments(
 export function assertTestPrismaCommand(args: readonly string[]): void {
   inspectPrismaCliArguments(args, 'prisma-test.config.ts');
 }
+
+/** Production config is limited to non-destructive migration deploy/status commands. */
+export function assertProductionPrismaCommand(args: readonly string[]): PrismaCliInvocation {
+  const invocation = inspectPrismaCliArguments(args, 'prisma-production.config.ts');
+  if (
+    invocation.usesDatabase &&
+    (invocation.command !== 'migrate' || !['deploy', 'status'].includes(invocation.subcommand ?? ''))
+  ) {
+    throw new Error('Production Prisma config only permits migrate deploy and migrate status.');
+  }
+  return invocation;
+}

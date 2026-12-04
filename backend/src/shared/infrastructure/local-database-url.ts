@@ -1,3 +1,5 @@
+import { assertSupabaseProductionDatabaseUrl } from './production-database-url.js';
+
 const ALLOWED_HOSTS = new Set(['localhost', '127.0.0.1']);
 const ALLOWED_DATABASE = 'matricula_dev';
 const ALLOWED_PORT = '5433';
@@ -139,11 +141,15 @@ export function resolvePrismaServiceDatabaseUrl(
     throw new Error('DATABASE_URL must be configured to initialize Prisma.');
   }
 
-  if (environment.NODE_ENV !== 'production') {
-    return assertMatriculaDevUrl(databaseUrl, 'DATABASE_URL');
+  if (environment.NODE_ENV === 'production') {
+    return assertSupabaseProductionDatabaseUrl(
+      databaseUrl,
+      environment.SUPABASE_DEMO_PROJECT_REF,
+      'DATABASE_URL',
+    );
   }
 
-  return databaseUrl;
+  return assertMatriculaDevUrl(databaseUrl, 'DATABASE_URL');
 }
 
 /**

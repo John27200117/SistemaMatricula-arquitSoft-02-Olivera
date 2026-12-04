@@ -1,4 +1,5 @@
 import {
+  assertProductionPrismaCommand,
   assertTestPrismaCommand,
   inspectPrismaCliArguments,
 } from '../src/shared/infrastructure/prisma-cli-safety.js';
@@ -68,5 +69,21 @@ describe('Prisma CLI safety', () => {
     ['migrate', 'diff', '--from-url', 'postgresql://remote/db'],
   ])('the test wrapper blocks non-test configuration or URL selection: %j', (...args) => {
     expect(() => assertTestPrismaCommand(args)).toThrow();
+  });
+
+  it.each([
+    ['migrate', 'deploy'],
+    ['--config=prisma-production.config.ts', 'migrate', 'status'],
+  ])('allows reviewed production migration command %j', (...args) => {
+    expect(assertProductionPrismaCommand(args).usesDatabase).toBe(true);
+  });
+
+  it.each([
+    ['db', 'push'],
+    ['migrate', 'dev'],
+    ['migrate', 'reset'],
+    ['--config=prisma-test.config.ts', 'migrate', 'deploy'],
+  ])('rejects other production Prisma commands/configurations %j', (...args) => {
+    expect(() => assertProductionPrismaCommand(args)).toThrow();
   });
 });

@@ -153,10 +153,43 @@ describe('resolvePrismaServiceDatabaseUrl', () => {
   });
 
   it('preserves the configured remote URL in production', () => {
-    const productionUrl = 'postgresql://user:fake_password@db.example.test:5432/project';
+    const projectRef = 'abcdefghijklmnopqrst';
+    const productionUrl = `postgresql://user:fake_password@db.${projectRef}.supabase.co:5432/postgres?sslmode=require`;
     expect(resolvePrismaServiceDatabaseUrl({
       NODE_ENV: 'production',
       DATABASE_URL: productionUrl,
+      SUPABASE_DEMO_PROJECT_REF: projectRef,
     })).toBe(productionUrl);
+  });
+
+  it.each([
+    'postgresql://user:fake_password@localhost:5433/matricula_dev?sslmode=require',
+    'postgresql://user:fake_password@127.0.0.1:5433/matricula_test_clean?sslmode=require',
+    'postgresql://user:fake_password@db.zzzzzzzzzzzzzzzzzzzz.supabase.co:5432/postgres?sslmode=require',
+    'postgresql://user:fake_password@db.abcdefghijklmnopqrst.supabase.co:5432/postgres',
+  ])('rejects an unsafe production DATABASE_URL without exposing it', (url) => {
+    const error = (() => {
+      try {
+        resolvePrismaServiceDatabaseUrl({
+          NODE_ENV: 'production',
+          DATABASE_URL: url,
+          SUPABASE_DEMO_PROJECT_REF: 'abcdefghijklmnopqrst',
+        });
+      } catch (caught) {
+        return caught as Error;
+      }
+      return undefined;
+    })();
+
+    expect(error).toBeInstanceOf(Error);
+    expect(error?.message).not.toContain(url);
+    expect(error?.message).not.toContain('fake_password');
+  });
+
+  it('requires the explicit demo project ref in production', () => {
+    expect(() => resolvePrismaServiceDatabaseUrl({
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgresql://user:fake_password@db.abcdefghijklmnopqrst.supabase.co:5432/postgres?sslmode=require',
+    })).toThrow(/SUPABASE_DEMO_PROJECT_REF/);
   });
 });
