@@ -13,11 +13,51 @@ export const EXPECTED_DEMO_PROJECT_REF = 'iekhbecgwbznxdpmncvz';
 const EXPECTED_DATABASE = 'postgres';
 const EXPECTED_SCHEMA = 'public';
 const EXPECTED_MIGRATION_COUNT = 7;
+const ALLOWED_URL_PARAMETERS = new Set(['sslmode', 'schema']);
+const FORBIDDEN_ROUTING_PARAMETERS = new Set([
+  'host',
+  'hostaddr',
+  'port',
+  'dbname',
+  'database',
+  'service',
+  'target_session_attrs',
+  'load_balance_hosts',
+]);
 
 export interface ProductionPreflightEnvironment {
   DIRECT_URL?: string;
+  DATABASE_URL?: string;
   SUPABASE_DEMO_PROJECT_REF?: string;
   SUPABASE_DB_CA_CERT_PATH?: string;
+}
+
+export interface ProductionUrlValidationConditions {
+  present: boolean;
+  parseable: boolean;
+  projectRefFormatValid: boolean;
+  projectRefMatchesAuthorized: boolean;
+  protocolAllowed: boolean;
+  directHostMatchesProject: boolean;
+  sessionPoolerHostAllowed: boolean;
+  portAllowed: boolean;
+  databaseIsPostgres: boolean;
+  sessionPoolerUsernameMatchesProject: boolean;
+  sslmodeOccursOnce: boolean;
+  sslmodeIsVerifyFull: boolean;
+  parametersAllowed: boolean;
+  schemaAllowed: boolean;
+  noRoutingOverrides: boolean;
+  noFragment: boolean;
+  validatorAccepts: boolean;
+  allConditionsPass: boolean;
+}
+
+export interface ProductionUrlDiagnostics {
+  configuredProjectRefMatchesAuthorized: boolean;
+  directUrl: ProductionUrlValidationConditions;
+  databaseUrl: ProductionUrlValidationConditions;
+  allUrlsPass: boolean;
 }
 
 export interface QueryResultLike {
@@ -184,10 +224,167 @@ export function resolveProductionPreflightUrl(
   );
 }
 
+function inspectProductionUrl(
+  value: string | undefined,
+  variableName: 'DIRECT_URL' | 'DATABASE_URL',
+  configuredProjectRef: string | undefined,
+): ProductionUrlValidationConditions {
+  const projectRefFormatValid = /^[a-z0-9]{20}$/.test(configuredProjectRef ?? '');
+  const projectRefMatchesAuthorized = configuredProjectRef === EXPECTED_DEMO_PROJECT_REF;
+  let parsed: URL;
+  try {
+    if (!value) throw new Error('missing');
+    parsed = new URL(value);
+  } catch {
+    return {
+      present: Boolean(value),
+      parseable: false,
+      projectRefFormatValid,
+      projectRefMatchesAuthorized,
+      protocolAllowed: false,
+      directHostMatchesProject: false,
+      sessionPoolerHostAllowed: false,
+      portAllowed: false,
+      databaseIsPostgres: false,
+      sessionPoolerUsernameMatchesProject: false,
+      sslmodeOccursOnce: false,
+      sslmodeIsVerifyFull: false,
+      parametersAllowed: false,
+      schemaAllowed: false,
+      noRoutingOverrides: false,
+      noFragment: false,
+      validatorAccepts: false,
+      allConditionsPass: false,
+    };
+  }
+
+  const hostname = parsed.hostname.toLowerCase();
+  const protocolAllowed = parsed.protocol === 'postgres:' || parsed.protocol === 'postgresql:';
+  const directHostMatchesProject =
+    hostname === `db.${EXPECTED_DEMO_PROJECT_REF}.supabase.co`;
+  const sessionPoolerHostAllowed =
+    hostname.endsWith('.pooler.supabase.com') &&
+    /^aws-[a-z0-9-]+\.pooler\.supabase\.com$/.test(hostname);
+  const portAllowed = parsed.port === '5432';
+  const databaseIsPostgres = parsed.pathname.replace(/^\//, '') === EXPECTED_DATABASE;
+  const sessionPoolerUsernameMatchesProject = parsed.username
+    .toLowerCase()
+    .endsWith(`.${EXPECTED_DEMO_PROJECT_REF}`);
+  const sslModes = parsed.searchParams.getAll('sslmode');
+  const sslmodeOccursOnce = sslModes.length === 1;
+  const sslmodeIsVerifyFull =
+    sslmodeOccursOnce && sslModes[0].toLowerCase() === 'verify-full';
+  const queryKeys = [...parsed.searchParams.keys()].map((key) => key.toLowerCase());
+  const parametersAllowed = queryKeys.every((key) => ALLOWED_URL_PARAMETERS.has(key));
+  const schemas = parsed.searchParams.getAll('schema');
+  const schemaAllowed =
+    schemas.length === 0 || (schemas.length === 1 && schemas[0] === EXPECTED_SCHEMA);
+  const noRoutingOverrides = !queryKeys.some((key) => FORBIDDEN_ROUTING_PARAMETERS.has(key));
+  const noFragment = parsed.hash === '';
+  const targetAllowed =
+    (directHostMatchesProject && portAllowed) ||
+    (sessionPoolerHostAllowed && portAllowed && sessionPoolerUsernameMatchesProject);
+
+  let validatorAccepts = false;
+  try {
+    assertSupabaseProductionDatabaseUrl(value, EXPECTED_DEMO_PROJECT_REF, variableName);
+    validatorAccepts = true;
+  } catch {
+    // Record only a boolean; never expose the URL or validator error text.
+  }
+
+  const allConditionsPass =
+    Boolean(value) &&
+    projectRefFormatValid &&
+    projectRefMatchesAuthorized &&
+    protocolAllowed &&
+    targetAllowed &&
+    databaseIsPostgres &&
+    sslmodeOccursOnce &&
+    sslmodeIsVerifyFull &&
+    parametersAllowed &&
+    schemaAllowed &&
+    noRoutingOverrides &&
+    noFragment &&
+    validatorAccepts;
+
+  return {
+    present: Boolean(value),
+    parseable: true,
+    projectRefFormatValid,
+    projectRefMatchesAuthorized,
+    protocolAllowed,
+    directHostMatchesProject,
+    sessionPoolerHostAllowed,
+    portAllowed,
+    databaseIsPostgres,
+    sessionPoolerUsernameMatchesProject,
+    sslmodeOccursOnce,
+    sslmodeIsVerifyFull,
+    parametersAllowed,
+    schemaAllowed,
+    noRoutingOverrides,
+    noFragment,
+    validatorAccepts,
+    allConditionsPass,
+  };
+}
+
+/** Returns only booleans for both production URLs; it never returns URL data. */
+export function diagnoseProductionDatabaseUrls(
+  environment: ProductionPreflightEnvironment,
+): ProductionUrlDiagnostics {
+  const configuredProjectRefMatchesAuthorized =
+    environment.SUPABASE_DEMO_PROJECT_REF === EXPECTED_DEMO_PROJECT_REF;
+  const directUrl = inspectProductionUrl(
+    environment.DIRECT_URL,
+    'DIRECT_URL',
+    environment.SUPABASE_DEMO_PROJECT_REF,
+  );
+  const databaseUrl = inspectProductionUrl(
+    environment.DATABASE_URL,
+    'DATABASE_URL',
+    environment.SUPABASE_DEMO_PROJECT_REF,
+  );
+
+  return {
+    configuredProjectRefMatchesAuthorized,
+    directUrl,
+    databaseUrl,
+    allUrlsPass:
+      configuredProjectRefMatchesAuthorized &&
+      directUrl.allConditionsPass &&
+      databaseUrl.allConditionsPass,
+  };
+}
+
+/** Formats only condition names and boolean results; no environment values. */
+export function formatProductionUrlDiagnostics(
+  diagnostics: ProductionUrlDiagnostics,
+): string {
+  const lines = [
+    `SUPABASE_DEMO_PROJECT_REF.matchesAuthorized=${diagnostics.configuredProjectRefMatchesAuthorized}`,
+  ];
+  for (const [label, conditions] of [
+    ['DIRECT_URL', diagnostics.directUrl],
+    ['DATABASE_URL', diagnostics.databaseUrl],
+  ] as const) {
+    for (const [condition, result] of Object.entries(conditions)) {
+      lines.push(`${label}.${condition}=${result}`);
+    }
+  }
+  lines.push(`ALL_PRODUCTION_URLS_PASS=${diagnostics.allUrlsPass}`);
+  return lines.join('\n');
+}
+
 /** Creates the preflight client with the explicit CA and strict hostname verification. */
 export function createProductionPreflightClient(
   environment: ProductionPreflightEnvironment,
 ): Client {
+  const diagnostics = diagnoseProductionDatabaseUrls(environment);
+  if (!diagnostics.allUrlsPass) {
+    throw new Error('Production database URL validation failed.');
+  }
   const connectionString = resolveProductionPreflightUrl(environment);
   const ca = readSupabaseDatabaseCaCertificate(environment.SUPABASE_DB_CA_CERT_PATH);
   return new Client({
@@ -202,9 +399,11 @@ export async function inspectProductionDatabase(
   client: ReadOnlyPostgresClient,
   environment: ProductionPreflightEnvironment,
 ): Promise<{ identity: DatabaseIdentity; tables: string[]; checks: DatabaseIdentityChecks }> {
-  try {
-    resolveProductionPreflightUrl(environment);
-  } catch (error) {
+  const urlDiagnostics = diagnoseProductionDatabaseUrls(environment);
+  if (!urlDiagnostics.allUrlsPass) {
+    const error = !urlDiagnostics.configuredProjectRefMatchesAuthorized
+      ? new Error('SUPABASE_DEMO_PROJECT_REF does not match the authorized demo project.')
+      : new Error('Production database URL validation failed.');
     throw new ProductionPreflightDiagnostic('configuration validation', 'local validation', error);
   }
 
@@ -278,6 +477,14 @@ export function countLocalMigrations(): number {
 }
 
 async function main(): Promise<void> {
+  const urlDiagnostics = diagnoseProductionDatabaseUrls(process.env);
+  console.log(formatProductionUrlDiagnostics(urlDiagnostics));
+  if (!urlDiagnostics.allUrlsPass) {
+    // Exit before creating a client or attempting any PostgreSQL connection.
+    process.exitCode = 1;
+    return;
+  }
+
   let client: Client;
   try {
     client = createProductionPreflightClient(process.env);

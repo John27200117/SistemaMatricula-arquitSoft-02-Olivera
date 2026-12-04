@@ -3,6 +3,8 @@ import {
   EXPECTED_DEMO_PROJECT_REF,
   ProductionPreflightDiagnostic,
   countLocalMigrations,
+  diagnoseProductionDatabaseUrls,
+  formatProductionUrlDiagnostics,
   formatPreflightDiagnostic,
   inspectProductionDatabase,
   resolveProductionPreflightUrl,
@@ -12,6 +14,7 @@ import {
 const databaseUrl = `postgresql://postgres:fake-password@db.${EXPECTED_DEMO_PROJECT_REF}.supabase.co:5432/postgres?sslmode=verify-full`;
 const validEnvironment = {
   DIRECT_URL: databaseUrl,
+  DATABASE_URL: databaseUrl,
   SUPABASE_DEMO_PROJECT_REF: EXPECTED_DEMO_PROJECT_REF,
 };
 
@@ -67,6 +70,85 @@ describe('production PostgreSQL preflight', () => {
 
   it('accepts only the authorized project reference and validates DIRECT_URL', () => {
     expect(resolveProductionPreflightUrl(validEnvironment)).toBe(databaseUrl);
+  });
+
+  it('diagnoses DIRECT_URL and DATABASE_URL independently for direct and session-pooler targets', () => {
+    const diagnostics = diagnoseProductionDatabaseUrls({
+      ...validEnvironment,
+      DATABASE_URL: `postgresql://postgres.${EXPECTED_DEMO_PROJECT_REF}:fake-password@aws-0-us-west-1.pooler.supabase.com:5432/postgres?sslmode=verify-full`,
+    });
+
+    expect(diagnostics.allUrlsPass).toBe(true);
+    expect(diagnostics.directUrl).toMatchObject({
+      directHostMatchesProject: true,
+      portAllowed: true,
+      databaseIsPostgres: true,
+      sslmodeIsVerifyFull: true,
+      validatorAccepts: true,
+      allConditionsPass: true,
+    });
+    expect(diagnostics.databaseUrl).toMatchObject({
+      sessionPoolerHostAllowed: true,
+      sessionPoolerUsernameMatchesProject: true,
+      portAllowed: true,
+      validatorAccepts: true,
+      allConditionsPass: true,
+    });
+  });
+
+  it('identifies a DIRECT_URL failure while independently accepting DATABASE_URL', () => {
+    const diagnostics = diagnoseProductionDatabaseUrls({
+      ...validEnvironment,
+      DIRECT_URL: databaseUrl.replace('sslmode=verify-full', 'sslmode=require'),
+    });
+
+    expect(diagnostics.directUrl.sslmodeOccursOnce).toBe(true);
+    expect(diagnostics.directUrl.sslmodeIsVerifyFull).toBe(false);
+    expect(diagnostics.directUrl.validatorAccepts).toBe(false);
+    expect(diagnostics.databaseUrl.allConditionsPass).toBe(true);
+    expect(diagnostics.allUrlsPass).toBe(false);
+  });
+
+  it('reports an invalid configured project ref without exposing its contents', () => {
+    const canaryRef = 'CANARY_PROJECT_REFERENCE';
+    const diagnostics = diagnoseProductionDatabaseUrls({
+      ...validEnvironment,
+      SUPABASE_DEMO_PROJECT_REF: canaryRef,
+    });
+    const output = formatProductionUrlDiagnostics(diagnostics);
+
+    expect(diagnostics.configuredProjectRefMatchesAuthorized).toBe(false);
+    expect(diagnostics.directUrl.projectRefFormatValid).toBe(false);
+    expect(diagnostics.databaseUrl.projectRefMatchesAuthorized).toBe(false);
+    expect(diagnostics.allUrlsPass).toBe(false);
+    expect(output).not.toContain(canaryRef);
+  });
+
+  it('reports boolean-only URL diagnostics and never includes URL or credential data', () => {
+    const urlWithCanaries =
+      `postgresql://canary-user:CANARY_PASSWORD@db.${EXPECTED_DEMO_PROJECT_REF}.supabase.co:5432/postgres?sslmode=verify-full&unexpected=CANARY_PARAMETER#CANARY_FRAGMENT`;
+    const output = formatProductionUrlDiagnostics(diagnoseProductionDatabaseUrls({
+      DIRECT_URL: urlWithCanaries,
+      DATABASE_URL: urlWithCanaries,
+      SUPABASE_DEMO_PROJECT_REF: EXPECTED_DEMO_PROJECT_REF,
+    }));
+
+    expect(output).not.toContain(urlWithCanaries);
+    expect(output).not.toMatch(/canary-user|CANARY_PASSWORD|CANARY_PARAMETER|CANARY_FRAGMENT|supabase\.co/i);
+    expect(output.split('\n').every((line) => /^[A-Z0-9_.]+=(true|false)$/i.test(line))).toBe(true);
+  });
+
+  it('does not connect when either production URL fails validation', async () => {
+    const client = createClient();
+
+    await expect(inspectProductionDatabase(client, {
+      ...validEnvironment,
+      DATABASE_URL: databaseUrl.replace('/postgres?', '/other?'),
+    })).rejects.toMatchObject({ phase: 'configuration validation' });
+
+    expect(client.connected).toBe(false);
+    expect(client.queries).toHaveLength(0);
+    expect(client.ended).toBe(false);
   });
 
   it('rejects a missing or different project reference before connecting', async () => {
