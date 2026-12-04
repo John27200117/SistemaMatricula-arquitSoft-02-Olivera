@@ -1,3 +1,4 @@
+BEGIN;
 -- Add composite unique keys to enforce enrollment-request vacancy consistency.
 
 CREATE UNIQUE INDEX "enrollment_request_id_student_period_vacancy_uq"
@@ -17,3 +18,4 @@ FOREIGN KEY ("request_id", "student_id", "period_id", "vacancy_id")
 REFERENCES "ENROLLMENT_REQUEST" ("id", "student_id", "period_id", "vacancy_id")
 ON DELETE RESTRICT
 ON UPDATE CASCADE;
+COMMIT;

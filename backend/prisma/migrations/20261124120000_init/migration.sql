@@ -1,3 +1,4 @@
+BEGIN;
 -- CreateSchema
 CREATE SCHEMA IF NOT EXISTS "public";
 
@@ -544,3 +545,4 @@ BEFORE TRUNCATE
 ON public."REQUIREMENT_SET_ITEM"
 FOR EACH STATEMENT
 EXECUTE FUNCTION public.reject_requirement_history_truncate();
+COMMIT;

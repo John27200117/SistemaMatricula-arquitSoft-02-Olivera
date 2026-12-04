@@ -1,3 +1,4 @@
+BEGIN;
 -- AlterTable
 ALTER TABLE "ACADEMIC_PERIOD" ADD COLUMN     "academic_year" INTEGER NOT NULL;
 
@@ -56,3 +57,4 @@ INSERT INTO "GRADE" ("id", "education_level_id", "display_name", "sort_order") V
 
 INSERT INTO "ACADEMIC_PERIOD" ("id", "academic_year")
 VALUES ('30000000-0000-4000-8000-000000000027', 2027);
+COMMIT;

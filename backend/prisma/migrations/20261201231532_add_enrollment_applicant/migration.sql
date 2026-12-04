@@ -1,3 +1,4 @@
+BEGIN;
 -- AlterTable
 ALTER TABLE "ENROLLMENT_REQUEST" ADD COLUMN     "request_kind" TEXT,
 ALTER COLUMN "student_id" DROP NOT NULL;
@@ -35,3 +36,4 @@ CREATE UNIQUE INDEX "enrollment_request_applicant_request_uq" ON "ENROLLMENT_REQ
 
 -- AddForeignKey
 ALTER TABLE "ENROLLMENT_REQUEST_APPLICANT" ADD CONSTRAINT "enrollment_request_applicant_request_fk" FOREIGN KEY ("request_id") REFERENCES "ENROLLMENT_REQUEST"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+COMMIT;
