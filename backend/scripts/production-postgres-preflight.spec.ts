@@ -1,6 +1,8 @@
 import {
   EXPECTED_DEMO_PROJECT_REF,
+  ProductionPreflightDiagnostic,
   countLocalMigrations,
+  formatPreflightDiagnostic,
   inspectProductionDatabase,
   resolveProductionPreflightUrl,
   type ReadOnlyPostgresClient,
@@ -99,6 +101,69 @@ describe('production PostgreSQL preflight', () => {
 
     await expect(inspectProductionDatabase(client, validEnvironment)).rejects.toThrow(/identity/);
     expect(client.queries).toHaveLength(1);
+    expect(client.ended).toBe(true);
+  });
+
+  it('reports a TLS failure phase and code without exposing endpoint details', async () => {
+    const client = createClient();
+    client.connect = async () => {
+      throw Object.assign(new Error(`certificate check failed at postgresql://postgres:top-secret@db.${EXPECTED_DEMO_PROJECT_REF}.supabase.co:5432/postgres`), {
+        code: 'ERR_TLS_CERT_ALTNAME_INVALID',
+      });
+    };
+
+    await expect(inspectProductionDatabase(client, validEnvironment)).rejects.toMatchObject({
+      phase: 'database connection',
+      category: 'TLS',
+      errorCode: 'ERR_TLS_CERT_ALTNAME_INVALID',
+    });
+  });
+
+  it('classifies PostgreSQL authentication errors without printing credentials', async () => {
+    const client = createClient();
+    client.connect = async () => {
+      throw Object.assign(new Error(`password authentication failed for user "demo-user" at postgresql://demo-user:db-secret@host.invalid/postgres`), {
+        code: '28P01',
+      });
+    };
+
+    let diagnostic: ProductionPreflightDiagnostic | undefined;
+    try {
+      await inspectProductionDatabase(client, validEnvironment);
+    } catch (error) {
+      diagnostic = error as ProductionPreflightDiagnostic;
+    }
+
+    expect(diagnostic).toBeInstanceOf(ProductionPreflightDiagnostic);
+    expect(diagnostic).toMatchObject({ phase: 'database connection', category: 'authentication', errorCode: '28P01' });
+    const output = formatPreflightDiagnostic(diagnostic!);
+    expect(output).toContain('phase=database connection');
+    expect(output).toContain('password authentication failed');
+    expect(output).not.toContain('demo-user');
+    expect(output).not.toContain('db-secret');
+    expect(output).not.toContain('postgresql://');
+  });
+
+  it('classifies SQL failures and sanitizes keys and bearer tokens', async () => {
+    const client = createClient();
+    client.query = async () => {
+      throw Object.assign(new Error('query failed; api_key=api-secret sb_secret_realkey Bearer access-token'), {
+        code: '42501',
+      });
+    };
+
+    let diagnostic: ProductionPreflightDiagnostic | undefined;
+    try {
+      await inspectProductionDatabase(client, validEnvironment);
+    } catch (error) {
+      diagnostic = error as ProductionPreflightDiagnostic;
+    }
+
+    expect(diagnostic).toMatchObject({ phase: 'identity SQL query', category: 'SQL query', errorCode: '42501' });
+    const output = formatPreflightDiagnostic(diagnostic!);
+    expect(output).not.toContain('api-secret');
+    expect(output).not.toContain('sb_secret_realkey');
+    expect(output).not.toContain('access-token');
     expect(client.ended).toBe(true);
   });
 });
