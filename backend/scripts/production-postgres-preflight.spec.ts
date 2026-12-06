@@ -1,8 +1,13 @@
 import { TLSSocket } from 'node:tls';
 import {
   EXPECTED_DEMO_PROJECT_REF,
+  EXPECTED_LOCAL_MIGRATIONS,
   ProductionPreflightDiagnostic,
   countLocalMigrations,
+  diagnoseMigrationInventory,
+  formatMigrationInventoryIssue,
+  hasExpectedLocalMigrationInventory,
+  listLocalMigrationDirectories,
   diagnoseProductionDatabaseUrls,
   formatProductionUrlDiagnostics,
   formatPreflightDiagnostic,
@@ -64,8 +69,49 @@ async function captureDiagnostic(promise: Promise<unknown>): Promise<ProductionP
 }
 
 describe('production PostgreSQL preflight', () => {
-  it('finds the thirteen migration directories expected for this preflight', () => {
+  it('finds the exact thirteen migration directories in the expected order', () => {
     expect(countLocalMigrations()).toBe(13);
+    expect(listLocalMigrationDirectories()).toEqual(EXPECTED_LOCAL_MIGRATIONS);
+    expect(hasExpectedLocalMigrationInventory(listLocalMigrationDirectories())).toBe(true);
+  });
+
+  it('reports the first missing migration and position', () => {
+    const actual = [...EXPECTED_LOCAL_MIGRATIONS];
+    const missingName = actual.splice(5, 1)[0]!;
+    const issue = diagnoseMigrationInventory(actual);
+    expect(issue).toEqual({ kind: 'missing', position: 6, expected: missingName });
+    expect(formatMigrationInventoryIssue(issue!)).toContain('position 6');
+    expect(hasExpectedLocalMigrationInventory(actual)).toBe(false);
+  });
+
+  it('reports an additional migration after the expected inventory', () => {
+    const extraName = '20261207120000_unexpected';
+    const issue = diagnoseMigrationInventory([...EXPECTED_LOCAL_MIGRATIONS, extraName]);
+    expect(issue).toEqual({ kind: 'extra', position: 14, found: extraName });
+    expect(formatMigrationInventoryIssue(issue!)).toContain('position 14');
+  });
+
+  it('reports a renamed migration at its first incorrect position', () => {
+    const renamed: string[] = [...EXPECTED_LOCAL_MIGRATIONS];
+    renamed[6] = '20261203120000_renamed';
+    const issue = diagnoseMigrationInventory(renamed);
+    expect(issue).toEqual({
+      kind: 'renamed', position: 7,
+      expected: EXPECTED_LOCAL_MIGRATIONS[6], found: '20261203120000_renamed',
+    });
+    expect(formatMigrationInventoryIssue(issue!)).toContain('position 7');
+  });
+
+  it('reports the first position of an out-of-order migration pair', () => {
+    const reordered = [...EXPECTED_LOCAL_MIGRATIONS];
+    [reordered[2], reordered[3]] = [reordered[3]!, reordered[2]!];
+    const issue = diagnoseMigrationInventory(reordered);
+    expect(issue).toEqual({
+      kind: 'out-of-order', position: 3,
+      expected: EXPECTED_LOCAL_MIGRATIONS[2], found: EXPECTED_LOCAL_MIGRATIONS[3],
+    });
+    expect(formatMigrationInventoryIssue(issue!)).toContain('position 3');
+    expect(hasExpectedLocalMigrationInventory(reordered)).toBe(false);
   });
 
   it('accepts only the authorized project reference and validates DIRECT_URL', () => {

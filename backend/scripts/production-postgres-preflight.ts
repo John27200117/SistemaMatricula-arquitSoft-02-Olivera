@@ -12,7 +12,21 @@ import {
 export const EXPECTED_DEMO_PROJECT_REF = 'iekhbecgwbznxdpmncvz';
 const EXPECTED_DATABASE = 'postgres';
 const EXPECTED_SCHEMA = 'public';
-const EXPECTED_MIGRATION_COUNT = 12;
+export const EXPECTED_LOCAL_MIGRATIONS = [
+  '20261124120000_init',
+  '20261125190000_fix_enrollment_vacancy_relation',
+  '20261125200000_add_status_action_checks',
+  '20261127090000_add_academic_catalog',
+  '20261201231532_add_enrollment_applicant',
+  '20261202120000_add_document_management',
+  '20261203120000_add_normalized_student_document_unique',
+  '20261204150000_add_2027_modality_assessment_allocation',
+  '20261204170000_add_disability_evidence_compatibility',
+  '20261205120000_fix_historical_assessment_trigger_ambiguity',
+  '20261205130000_fix_historical_disability_assessment_evidence_guard',
+  '20261205140000_fix_historical_enrollment_evidence_guard',
+  '20261206120000_guard_assessment_scope_integrity',
+] as const;
 const ALLOWED_URL_PARAMETERS = new Set(['sslmode', 'schema']);
 const FORBIDDEN_ROUTING_PARAMETERS = new Set([
   'host',
@@ -469,11 +483,93 @@ export async function inspectProductionDatabase(
   }
 }
 
-export function countLocalMigrations(): number {
+export function listLocalMigrationDirectories(): string[] {
   const migrationsPath = fileURLToPath(new URL('../prisma/migrations/', import.meta.url));
   return readdirSync(migrationsPath, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && /^\d{14}_/.test(entry.name))
-    .length;
+    .map((entry) => entry.name)
+    .sort((left, right) => left.localeCompare(right));
+}
+
+export interface MigrationInventoryIssue {
+  kind: 'missing' | 'extra' | 'renamed' | 'out-of-order';
+  position: number;
+  expected?: string;
+  found?: string;
+}
+
+function arraysEqual(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+export function diagnoseMigrationInventory(actual: readonly string[]): MigrationInventoryIssue | null {
+  const expected = EXPECTED_LOCAL_MIGRATIONS;
+  if (arraysEqual(actual, expected)) return null;
+
+  if (actual.length < expected.length) {
+    const missingIndex = expected.findIndex((_, index) =>
+      arraysEqual([...expected.slice(0, index), ...expected.slice(index + 1)], actual));
+    if (missingIndex >= 0) {
+      return { kind: 'missing', position: missingIndex + 1, expected: expected[missingIndex] };
+    }
+  }
+
+  if (actual.length > expected.length) {
+    const extraIndex = actual.findIndex((_, index) =>
+      arraysEqual([...actual.slice(0, index), ...actual.slice(index + 1)], expected));
+    if (extraIndex >= 0) {
+      return { kind: 'extra', position: extraIndex + 1, found: actual[extraIndex] };
+    }
+  }
+
+  const mismatchIndex = actual.findIndex((name, index) => name !== expected[index]);
+  const firstMismatch = mismatchIndex < 0 ? Math.min(actual.length, expected.length) : mismatchIndex;
+  const expectedSet = new Set(expected);
+  const actualSet = new Set(actual);
+  const sameNames = expectedSet.size === actualSet.size
+    && [...expectedSet].every((name) => actualSet.has(name));
+
+  if (sameNames) {
+    return {
+      kind: 'out-of-order',
+      position: firstMismatch + 1,
+      expected: expected[firstMismatch],
+      found: actual[firstMismatch],
+    };
+  }
+  if (actual.length < expected.length) {
+    return { kind: 'missing', position: firstMismatch + 1, expected: expected[firstMismatch] };
+  }
+  if (actual.length > expected.length) {
+    return { kind: 'extra', position: firstMismatch + 1, found: actual[firstMismatch] };
+  }
+  return {
+    kind: 'renamed',
+    position: firstMismatch + 1,
+    expected: expected[firstMismatch],
+    found: actual[firstMismatch],
+  };
+}
+
+export function hasExpectedLocalMigrationInventory(actual: readonly string[]): boolean {
+  return diagnoseMigrationInventory(actual) === null;
+}
+
+export function formatMigrationInventoryIssue(issue: MigrationInventoryIssue): string {
+  switch (issue.kind) {
+    case 'missing':
+      return `missing migration at position ${issue.position}: expected ${issue.expected}`;
+    case 'extra':
+      return `additional migration at position ${issue.position}: found ${issue.found}`;
+    case 'renamed':
+      return `renamed migration at position ${issue.position}: expected ${issue.expected}, found ${issue.found}`;
+    case 'out-of-order':
+      return `migration out of order at position ${issue.position}: expected ${issue.expected}, found ${issue.found}`;
+  }
+}
+
+export function countLocalMigrations(): number {
+  return listLocalMigrationDirectories().length;
 }
 
 async function main(): Promise<void> {
@@ -493,17 +589,18 @@ async function main(): Promise<void> {
   }
 
   const { identity, tables, checks } = await inspectProductionDatabase(client, process.env);
-  let migrationCount: number;
+  let migrationNames: string[];
   try {
-    migrationCount = countLocalMigrations();
+    migrationNames = listLocalMigrationDirectories();
   } catch (error) {
     throw new ProductionPreflightDiagnostic('local migration inventory', 'local filesystem', error);
   }
-  if (migrationCount !== EXPECTED_MIGRATION_COUNT) {
+  const migrationIssue = diagnoseMigrationInventory(migrationNames);
+  if (migrationIssue) {
     throw new ProductionPreflightDiagnostic(
       'local migration inventory',
       'local filesystem',
-      new Error(`Expected ${EXPECTED_MIGRATION_COUNT} migration directories; found ${migrationCount}.`),
+      new Error(`Expected exactly ${EXPECTED_LOCAL_MIGRATIONS.length} migration directories in order; found ${migrationNames.length}; ${formatMigrationInventoryIssue(migrationIssue)}.`),
     );
   }
 
@@ -511,7 +608,7 @@ async function main(): Promise<void> {
   console.log(`Identity checks: ${formatIdentityChecks(checks)}`);
   console.log(`PostgreSQL version: ${identity.version}`);
   console.log(`Public tables (${tables.length}): ${tables.length ? tables.join(', ') : '(none)'}`);
-  console.log(`Local Prisma migrations: ${migrationCount}; next step is read-only prisma migrate status.`);
+  console.log(`Local Prisma migrations: ${migrationNames.length} verified in expected order; next step is read-only prisma migrate status.`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
