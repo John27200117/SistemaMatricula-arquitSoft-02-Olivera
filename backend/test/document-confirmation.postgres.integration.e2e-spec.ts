@@ -34,7 +34,7 @@ describe('ConfirmDocumentUploadUseCase with PostgreSQL 16', () => {
     const [migrationCount] = await prisma.$queryRaw<Array<{ count: number }>>`
       SELECT count(*)::int AS count FROM "_prisma_migrations" WHERE finished_at IS NOT NULL
     `;
-    if (migrationCount.count !== 12) throw new Error('The integration database must have exactly twelve applied migrations.');
+    if (migrationCount.count !== 13) throw new Error('The integration database must have exactly thirteen applied migrations.');
   }, 20_000);
 
   afterAll(async () => {

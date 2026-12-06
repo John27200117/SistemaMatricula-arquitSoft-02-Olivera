@@ -37,8 +37,8 @@ describe('normalized student identity uniqueness (PostgreSQL integration)', () =
           WHERE schemaname = 'public' AND tablename = 'STUDENT'
             AND indexname = 'student_document_identity_normalized_uq') AS "identityIndex"
     `;
-    if (integrity.migrations !== 12 || integrity.identityIndex !== 1) {
-      throw new Error('Integration database must have exactly twelve migrations and the normalized identity index.');
+    if (integrity.migrations !== 13 || integrity.identityIndex !== 1) {
+      throw new Error('Integration database must have exactly thirteen migrations and the normalized identity index.');
     }
   }, 20_000);
 

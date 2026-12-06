@@ -40,8 +40,8 @@ describe('document requirement approval with PostgreSQL 16', () => {
         to_regclass('public."REQUEST_DOCUMENT"') IS NOT NULL AS "documentTable",
         to_regclass('public."REQUEST_DOCUMENT_REVIEW"') IS NOT NULL AS "reviewTable"
     `;
-    if (migrationInfo.count !== 12 || !migrationInfo.documentTable || !migrationInfo.reviewTable) {
-      throw new Error('Approval integration requires all twelve migrations and document tables.');
+    if (migrationInfo.count !== 13 || !migrationInfo.documentTable || !migrationInfo.reviewTable) {
+      throw new Error('Approval integration requires all thirteen migrations and document tables.');
     }
   }, 20_000);
 

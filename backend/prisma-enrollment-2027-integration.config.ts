@@ -19,10 +19,11 @@ const expected = [
   '20261205120000_fix_historical_assessment_trigger_ambiguity',
   '20261205130000_fix_historical_disability_assessment_evidence_guard',
   '20261205140000_fix_historical_enrollment_evidence_guard',
+  '20261206120000_guard_assessment_scope_integrity',
 ];
 const actual = readdirSync(migrations, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
 if (actual.length !== expected.length || actual.some((name, index) => name !== expected[index])) {
-  throw new Error('Integration config requires exactly the twelve reviewed migration directories.');
+  throw new Error('Integration config requires exactly the thirteen reviewed migration directories.');
 }
 const lock = readFileSync(resolve(migrations, 'migration_lock.toml'), 'utf8');
 if (!/^provider\s*=\s*"postgresql"\s*$/m.test(lock)) throw new Error('Integration config requires PostgreSQL migrations.');

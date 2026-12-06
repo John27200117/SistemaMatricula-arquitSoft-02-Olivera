@@ -155,7 +155,7 @@ jobs:
       - name: Generate Prisma Client without database access
         run: npx prisma generate --config=prisma-enrollment-2027-integration.config.ts
 
-      - name: Replay eight migrations, insert historical fixtures, apply migrations 9–12, and run PostgreSQL 17 integration
+      - name: Replay eight migrations, insert historical fixtures, apply migrations 9–13, and run PostgreSQL 17 integration
         shell: pwsh
         run: ./scripts/run-disability-evidence-upgrade-integration.ps1
 

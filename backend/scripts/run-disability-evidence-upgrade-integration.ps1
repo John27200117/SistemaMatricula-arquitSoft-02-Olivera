@@ -1,5 +1,5 @@
 param(
-  [switch]$ResumeAfterTwelveMigrations
+  [switch]$ResumeAfterThirteenMigrations
 )
 
 $ErrorActionPreference = 'Stop'
@@ -63,10 +63,10 @@ $createdTemporaryMigrations = $false
 
 Push-Location $backendDirectory
 try {
-  if ($ResumeAfterTwelveMigrations) {
+  if ($ResumeAfterThirteenMigrations) {
     # Resume is read/prepare-only for migrations: never redeploy against a DB
-    # that already contains the twelve migrations.
-    Invoke-CheckedNativeCommand $npxCommand @('prisma', 'migrate', 'status', '--config=prisma-enrollment-2027-integration.config.ts') 'Twelve-migration status check failed; no integration fixtures were prepared.'
+    # that already contains the thirteen migrations.
+    Invoke-CheckedNativeCommand $npxCommand @('prisma', 'migrate', 'status', '--config=prisma-enrollment-2027-integration.config.ts') 'Thirteen-migration status check failed; no integration fixtures were prepared.'
     Invoke-CheckedNativeCommand $npxCommand @('tsx', 'scripts/prepare-historical-evidence-upgrade-fixture.ts', 'verify-after-upgrade') 'Historical compatibility verification failed; no integration fixtures were prepared.'
   } else {
     # The helper validates the exact loopback database, PostgreSQL 17, and emptiness.
@@ -85,7 +85,7 @@ try {
     Invoke-CheckedNativeCommand $npxCommand @('tsx', 'scripts/prepare-historical-evidence-upgrade-fixture.ts', 'seed-before-v9') 'Legacy fixture insertion failed; stopped before migration nine.'
 
     Invoke-CheckedNativeCommand $npxCommand @('prisma', 'migrate', 'deploy', '--config=prisma-enrollment-2027-integration.config.ts') 'A migration after the eight-migration fixture stage failed; stopped before integration tests.'
-    Invoke-CheckedNativeCommand $npxCommand @('prisma', 'migrate', 'status', '--config=prisma-enrollment-2027-integration.config.ts') 'Twelve-migration status check failed; stopped before integration tests.'
+    Invoke-CheckedNativeCommand $npxCommand @('prisma', 'migrate', 'status', '--config=prisma-enrollment-2027-integration.config.ts') 'Thirteen-migration status check failed; stopped before integration tests.'
     Invoke-CheckedNativeCommand $npxCommand @('tsx', 'scripts/prepare-historical-evidence-upgrade-fixture.ts', 'verify-after-upgrade') 'Historical compatibility verification failed; stopped before integration tests.'
   }
 

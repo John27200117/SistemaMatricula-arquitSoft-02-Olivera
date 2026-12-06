@@ -439,6 +439,7 @@ model EnrollmentRequestAssessment {
 
   @@index([requestId, assessmentType, criterionCode, assessmentSequence], map: "enrollment_request_assessment_history_idx")
   @@index([requestId, requirementSetItemId, assessmentSequence], map: "enrollment_request_assessment_item_idx")
+  @@unique([requestId], where: { classificationScope: "HISTORICAL_DISABILITY" }, map: "enrollment_request_assessment_historical_disability_once_uq")
   @@map("ENROLLMENT_REQUEST_ASSESSMENT")
 }
 

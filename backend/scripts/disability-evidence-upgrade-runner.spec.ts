@@ -25,7 +25,7 @@ describe('historical evidence PostgreSQL upgrade test harness', () => {
     expect(fixture).toContain('await prisma.$transaction(async (tx) => {');
     expect(fixture).toContain('Pre-v9 historical fixture was not completely inserted.');
     expect(fixture).toContain('migrationState.successful !== 8');
-    expect(fixture).toContain('migrationState.successful !== 12');
+    expect(fixture).toContain('migrationState.successful !== 13');
     expect(fixture).toContain('"evidence_type_code" IS NULL');
     expect(fixture).toContain('legacy.nullEvidenceTypes !== 3');
     expect(fixture).toContain('legacy.compatibilityRows !== 3');
@@ -95,5 +95,12 @@ describe('historical evidence PostgreSQL upgrade test harness', () => {
     expect(integration).toContain('historicalAssessmentCount: classificationCountAfterRace');
     expect(integration).toContain('disabilityPriorityEligible: enrollmentAfterRace.disabilityPriorityEligible');
     expect(integration).toContain('policyEnabled: policyAfterRace.enabled');
+  });
+
+  it('distinguishes invalid scopes from valid REQUEST values supplied by the Prisma default', () => {
+    expect(integration).toContain("classificationScope: 'UNAUTHORIZED_SCOPE'");
+    expect(integration).toContain('Scope REQUEST aplicado por defecto en fixture PostgreSQL.');
+    expect(integration).toContain("expect(defaultApplicability.classificationScope).toBe('REQUEST')");
+    expect(integration).toContain("expect(defaultCompleteness.classificationScope).toBe('REQUEST')");
   });
 });

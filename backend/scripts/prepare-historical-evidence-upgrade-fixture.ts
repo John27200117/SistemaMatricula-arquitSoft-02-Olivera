@@ -107,12 +107,12 @@ async function main(): Promise<void> {
         (SELECT count(*) FROM "ENROLLMENT" WHERE "id" = ${f.enrollmentId}::uuid AND "disability_priority_eligible" IS NULL)::int AS unclassified,
         (SELECT count(*) FROM "REQUIREMENT_SET" WHERE "id" = ${f.requirementSetId}::uuid AND "status" = 'PUBLISHED')::int AS "publishedSets"
     `;
-    if (migrationState.total !== 12 || migrationState.successful !== 12
+    if (migrationState.total !== 13 || migrationState.successful !== 13
       || migrationState.rolledBack !== 0 || migrationState.unfinished !== 0
       || legacy.documents !== 3 || legacy.nullEvidenceTypes !== 3
       || legacy.compatibilityRows !== 3 || legacy.assessments !== 0
       || legacy.unclassified !== 1 || legacy.publishedSets !== 1) {
-      throw new Error('Post-upgrade verification failed; all twelve migrations must be successful and historical rows must remain unchanged and unclassified.');
+      throw new Error('Post-upgrade verification failed; all thirteen migrations must be successful and historical rows must remain unchanged and unclassified.');
     }
     return;
   }
@@ -125,9 +125,9 @@ async function main(): Promise<void> {
              count(*) FILTER (WHERE finished_at IS NULL AND rolled_back_at IS NULL)::int AS unfinished
       FROM "_prisma_migrations"
     `;
-    if (migrationState.total !== 12 || migrationState.successful !== 12
+    if (migrationState.total !== 13 || migrationState.successful !== 13
       || migrationState.rolledBack !== 0 || migrationState.unfinished !== 0) {
-      throw new Error(`Post-upgrade fixture preparation requires twelve successful migrations: ${JSON.stringify(migrationState)}`);
+      throw new Error(`Post-upgrade fixture preparation requires thirteen successful migrations: ${JSON.stringify(migrationState)}`);
     }
 
     const [request, policy] = await Promise.all([

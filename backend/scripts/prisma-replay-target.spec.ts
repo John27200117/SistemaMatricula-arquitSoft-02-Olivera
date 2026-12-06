@@ -69,11 +69,12 @@ describe('Prisma replay command isolation', () => {
     expect(config).toContain('20261205120000_fix_historical_assessment_trigger_ambiguity');
     expect(config).toContain('20261205130000_fix_historical_disability_assessment_evidence_guard');
     expect(config).toContain('20261205140000_fix_historical_enrollment_evidence_guard');
+    expect(config).toContain('20261206120000_guard_assessment_scope_integrity');
     expect(config).toContain('MATRICULA_REPLAY_DATABASE_URL');
     expect(config).not.toMatch(/process\.env\.DATABASE_URL\b/);
   });
 
-  it('finds exactly the twelve reviewed migration directories in order', () => {
+  it('finds exactly the thirteen reviewed migration directories in order', () => {
     const migrationNames = readdirSync(
       resolve(backendDirectory, 'prisma/migrations'),
       { withFileTypes: true },
@@ -94,6 +95,7 @@ describe('Prisma replay command isolation', () => {
       '20261205120000_fix_historical_assessment_trigger_ambiguity',
       '20261205130000_fix_historical_disability_assessment_evidence_guard',
       '20261205140000_fix_historical_enrollment_evidence_guard',
+      '20261206120000_guard_assessment_scope_integrity',
     ]);
   });
 

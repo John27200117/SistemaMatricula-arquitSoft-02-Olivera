@@ -81,7 +81,8 @@ try {
       '20261204170000_add_disability_evidence_compatibility',
       '20261205120000_fix_historical_assessment_trigger_ambiguity',
       '20261205130000_fix_historical_disability_assessment_evidence_guard',
-      '20261205140000_fix_historical_enrollment_evidence_guard'
+      '20261205140000_fix_historical_enrollment_evidence_guard',
+      '20261206120000_guard_assessment_scope_integrity'
     )
     $reportsPending = $migrationText -match '(?i)not yet been applied|pending migrations'
     $listsEveryExpectedMigration = @(
@@ -90,7 +91,7 @@ try {
     $reportsOtherFailure = $migrationText -match '(?i)failed migration|migration history.*different|connection error|P100[0-9]|P101[0-9]'
 
     if (-not ($reportsPending -and $listsEveryExpectedMigration) -or $reportsOtherFailure) {
-      throw 'Prisma migrate status returned a nonzero result that was not the expected ten-pending state; output withheld.'
+      throw 'Prisma migrate status returned a nonzero result that was not the expected pending state; output withheld.'
     }
     $global:LASTEXITCODE = 0
   } elseif ($migrationExitCode -ne 0) {

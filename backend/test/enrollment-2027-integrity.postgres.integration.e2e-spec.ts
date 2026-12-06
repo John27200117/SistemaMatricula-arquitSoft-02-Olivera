@@ -64,7 +64,7 @@ describe('2027 modality, administrative evidence and classroom concurrency (Post
              count(*) FILTER (WHERE finished_at IS NULL AND rolled_back_at IS NULL)::int AS failed
       FROM "_prisma_migrations"
     `;
-    if (migrations.count !== 12 || migrations.failed !== 0) throw new Error('The isolated integration database must have all twelve migrations and no failed migration.');
+    if (migrations.count !== 13 || migrations.failed !== 0) throw new Error('The isolated integration database must have all thirteen migrations and no failed migration.');
   }, 30_000);
 
   afterAll(async () => { await Promise.all(clients.map((client) => client.$disconnect())); });
@@ -470,6 +470,62 @@ describe('2027 modality, administrative evidence and classroom concurrency (Post
 
     const unassignedRequest = await prepareEligibleRequest(99, approvalVacancyIds[0]!);
     expect(await prisma.enrollment.count({ where: { requestId: unassignedRequest.requestId } })).toBe(0);
+
+    // Valid request-scope assessments remain accepted after tightening the
+    // SQL scope check. Both records use an open request and an actual item.
+    const scopeAssessmentCountBefore = await prisma.enrollmentRequestAssessment.count({ where: { requestId: unassignedRequest.requestId } });
+    await prisma.enrollmentRequestAssessment.create({ data: {
+      requestId: unassignedRequest.requestId, requirementSetId: setId, requirementSetItemId: otherItemId,
+      assessmentType: 'REQUIREMENT_APPLICABILITY', criterionCode: 'ITEM_APPLICABILITY', result: 'APPLIES',
+      classificationScope: 'REQUEST', evidenceReviewed: 'Aplicabilidad comprobada en fixture PostgreSQL.', reviewerUserId: adminId,
+    } });
+    await prisma.enrollmentRequestAssessment.create({ data: {
+      requestId: unassignedRequest.requestId, requirementSetId: setId, requirementSetItemId: otherItemId,
+      assessmentType: 'REQUIREMENT_COMPLETENESS', criterionCode: 'EVIDENCE_COMPLETE', result: 'COMPLETE',
+      classificationScope: 'REQUEST', evidenceReviewed: 'Completitud comprobada en fixture PostgreSQL.', reviewerUserId: adminId,
+    } });
+    const defaultApplicability = await prisma.enrollmentRequestAssessment.create({ data: {
+      requestId: unassignedRequest.requestId, requirementSetId: setId, requirementSetItemId: otherItemId,
+      assessmentType: 'REQUIREMENT_APPLICABILITY', criterionCode: 'ITEM_APPLICABILITY', result: 'NOT_APPLICABLE',
+      evidenceReviewed: 'Scope REQUEST aplicado por defecto en fixture PostgreSQL.', reviewerUserId: adminId,
+    } });
+    const defaultCompleteness = await prisma.enrollmentRequestAssessment.create({ data: {
+      requestId: unassignedRequest.requestId, requirementSetId: setId, requirementSetItemId: otherItemId,
+      assessmentType: 'REQUIREMENT_COMPLETENESS', criterionCode: 'EVIDENCE_COMPLETE', result: 'INCOMPLETE',
+      evidenceReviewed: 'Scope REQUEST aplicado por defecto en fixture PostgreSQL.', reviewerUserId: adminId,
+    } });
+    expect(defaultApplicability.classificationScope).toBe('REQUEST');
+    expect(defaultCompleteness.classificationScope).toBe('REQUEST');
+    expect(await prisma.enrollmentRequestAssessment.count({ where: { requestId: unassignedRequest.requestId } }))
+      .toBe(scopeAssessmentCountBefore + 4);
+
+    const rejectedScopeWrites = [
+      { assessmentType: 'REQUIREMENT_APPLICABILITY', criterionCode: 'ITEM_APPLICABILITY', result: 'APPLIES', classificationScope: 'UNAUTHORIZED_SCOPE' },
+      { assessmentType: 'REQUIREMENT_COMPLETENESS', criterionCode: 'EVIDENCE_COMPLETE', result: 'COMPLETE', classificationScope: 'UNAUTHORIZED_SCOPE' },
+      { assessmentType: 'REQUIREMENT_APPLICABILITY', criterionCode: 'ITEM_APPLICABILITY', result: 'APPLIES', classificationScope: 'HISTORICAL_DISABILITY' },
+      { assessmentType: 'UNKNOWN_ASSESSMENT', criterionCode: 'UNKNOWN_CRITERION', result: 'UNKNOWN_RESULT' },
+    ];
+    for (const candidate of rejectedScopeWrites) {
+      await expect(prisma.enrollmentRequestAssessment.create({ data: {
+        requestId: unassignedRequest.requestId, requirementSetId: setId, requirementSetItemId: otherItemId,
+        ...candidate, evidenceReviewed: 'Intento inválido de alcance en prueba PostgreSQL.', reviewerUserId: adminId,
+      } as any })).rejects.toThrow();
+    }
+    expect(await prisma.enrollmentRequestAssessment.count({ where: { requestId: unassignedRequest.requestId } }))
+      .toBe(scopeAssessmentCountBefore + 4);
+
+    const [historicalIndex] = await prisma.$queryRaw<Array<{ isUnique: boolean; predicate: string | null }>>`
+      SELECT index_metadata.indisunique AS "isUnique",
+             pg_get_expr(index_metadata.indpred, index_metadata.indrelid) AS predicate
+      FROM pg_index index_metadata
+      JOIN pg_class index_relation ON index_relation.oid = index_metadata.indexrelid
+      JOIN pg_namespace index_schema ON index_schema.oid = index_relation.relnamespace
+      WHERE index_schema.nspname = 'public'
+        AND index_relation.relname = 'enrollment_request_assessment_historical_disability_once_uq'
+    `;
+    expect(historicalIndex?.isUnique).toBe(true);
+    expect(historicalIndex?.predicate).toContain('HISTORICAL_DISABILITY');
+
     await expect(prisma.requestDocument.create({ data: {
       requestId: unassignedRequest.requestId, requirementSetId: setId, requirementSetItemId: itemId,
       evidenceTypeCode: null, storageKey: `integration/${suffix}/missing-evidence-type.pdf`,
@@ -478,6 +534,13 @@ describe('2027 modality, administrative evidence and classroom concurrency (Post
     } })).rejects.toThrow();
 
     const finalAssessment = await prisma.enrollmentRequestAssessment.findFirstOrThrow({ where: { requestId: historyRequestId, classificationScope: 'HISTORICAL_DISABILITY' } });
+    await expect(prisma.enrollmentRequestAssessment.create({ data: {
+      requestId: historyRequestId, requirementSetId: historicalRequirementSetId,
+      assessmentType: 'PRIORITY', criterionCode: 'DISABILITY', result: 'NOT_CONFIRMED',
+      classificationScope: 'HISTORICAL_DISABILITY', evidenceReviewed: 'Intento duplicado para comprobar unicidad histórica.',
+      reviewerUserId: historyAdminId,
+    } })).rejects.toThrow();
+    expect(await prisma.enrollmentRequestAssessment.count({ where: { requestId: historyRequestId, classificationScope: 'HISTORICAL_DISABILITY' } })).toBe(1);
     await expect(prisma.enrollmentRequestAssessment.update({ where: { id: finalAssessment.id }, data: { result: 'NOT_CONFIRMED' } })).rejects.toThrow();
     await expect(prisma.enrollmentRequestAssessment.delete({ where: { id: finalAssessment.id } })).rejects.toThrow();
     expect(await prisma.enrollmentRequestAssessment.count({ where: { requestId: historyRequestId, classificationScope: 'HISTORICAL_DISABILITY' } })).toBe(1);
