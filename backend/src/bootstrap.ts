@@ -3,11 +3,13 @@ import { NestFactory } from '@nestjs/core';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module.js';
+import { createCorsOptions } from './shared/infrastructure/cors-origins.js';
 
 export async function createApplication() {
   const app = await NestFactory.create(AppModule, new ExpressAdapter());
 
   app.setGlobalPrefix('api/v1');
+  app.enableCors(createCorsOptions(process.env.CORS_ORIGINS));
   app.useGlobalPipes(
     new ValidationPipe({
       transform: true,

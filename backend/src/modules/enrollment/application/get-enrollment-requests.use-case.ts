@@ -13,6 +13,8 @@ export class GetEnrollmentRequestsUseCase {
         studentId: true,
         submittedByUserId: true,
         vacancyId: true,
+        gradeId: true,
+        transferOriginInstitution: true,
         periodId: true,
         requirementSetId: true,
         status: true,

@@ -42,7 +42,7 @@ describe('CreateNewStudentEnrollmentRequestUseCase', () => {
           storedRecord = { ...(storedRecord ?? { requestFingerprint: '', processingStatus: '', responseStatus: null, responseBody: null }), ...data } as typeof storedRecord;
         }),
       },
-      enrollmentType: { findUnique: jest.fn(async () => ({ id: enrollmentTypeId, isActive: true })) },
+      enrollmentType: { findUnique: jest.fn(async () => ({ id: enrollmentTypeId, code: 'MATRICULA_NUEVA', isActive: true })) },
       vacancy: { findUnique: jest.fn(async () => ({ id: vacancyId, periodId: 'period-id', capacity: 10, occupiedCount: 0 })) },
       requirementSet: { findFirst: jest.fn(async () => ({ id: 'requirement-set-id' })) },
       enrollmentRequest: {

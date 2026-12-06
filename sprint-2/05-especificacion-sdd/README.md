@@ -1,95 +1,49 @@
-## Tecnologías y herramientas del Sprint 2
+# Sprint 2 — Especificación SDD y estado implementado
 
-El Sprint 2 cuenta con una implementación inicial del backend y una estructura de persistencia para el proceso de matrícula.
+**Actualizado:** 2026-12-03. Esta documentación conserva el diseño original del sprint y distingue implementación de evidencia. La línea base histórica de Sprint 1 no se modifica. La [matriz maestra](../../MATRIZ_TRAZABILIDAD.md) registra estado, evidencia y limitación para cada identificador.
 
-**Backend implementado:**
-- Node.js y TypeScript.
-- NestJS como framework backend.
-- Arquitectura de monolito modular y organización basada en Clean Architecture.
-- API REST con documentación interactiva Swagger/OpenAPI.
-- Prisma ORM 7.10.1.
-- PostgreSQL alojado en Supabase.
-- Supabase Auth configurado para la verificación de tokens y autorización por roles en el backend.
+## Arquitectura actual
 
-**Persistencia implementada:**
-- Modelos de datos definidos mediante Prisma.
-- Migraciones previas aplicadas en PostgreSQL. La migracion local del catalogo academico se genero y reviso, pero no se aplico.
-- Servicio de conexión a la base de datos integrado en NestJS.
+- Frontend: React, Vite, TypeScript y Tailwind CSS.
+- Backend: NestJS/TypeScript, API REST, monolito modular y capas inspiradas en Clean Architecture.
+- Persistencia: PostgreSQL 16 y Prisma ORM 7; PostgreSQL es fuente de verdad.
+- Autenticación: Supabase Auth; NestJS valida identidad, roles internos y titularidad.
+- Documentos: Supabase Storage privado para binarios; PostgreSQL conserva metadatos, intents, versiones e historial.
+- Caché: Redis best-effort para tipos de matrícula, catálogo académico y secciones; TTL de 300 segundos, fallback a PostgreSQL e invalidación tras crear sección.
 
-**Pruebas y validación:**
-- Jest para pruebas unitarias y e2e.
-- Postman para verificaciones funcionales de endpoints.
-- k6 para pruebas preliminares de rendimiento.
-- Git y GitHub para control de versiones.
+## Estado de implementación
 
-**Frontend:**
-React, Vite, TypeScript y Tailwind CSS están implementados en la interfaz inicial; el frontend consume el catálogo académico y las vacantes desde la API. Los flujos restantes y su validación funcional siguen pendientes.
+| Área | Estado observado en código/documentación | Límite de evidencia |
+|---|---|---|
+| Backend/API | Catálogos, tipos, vacantes/secciones, solicitudes tradicional y NEW_STUDENT, consultas propias/administrativas, subsanación, revisión, observación, aprobación/rechazo y operaciones documentales. | Contratos vigentes: [`contratos-api.md`](contratos-api.md). No se ejecutó el backend en esta actualización. |
+| Aprobación | NEW_STUDENT crea Student, GuardianStudent y Enrollment dentro de transacción; ratificación conserva Student/vínculo existentes. | Hay tests; seis escenarios PostgreSQL reales fueron reportados por el usuario, sin informe reproducible completo archivado. |
+| Frontend | Login y espacios de APODERADO/ADMINISTRADOR, catálogo, nueva solicitud, historial/detalle/subsanación, documentos, bandeja y expediente. | Los tests con mocks no equivalen a sesión/proveedor real. |
+| Gestión documental | Intención, confirmación, metadatos, versiones, listado, descarga con URL firmada y revisión manual. | No está consolidado aquí un reporte completo de carga/descarga real y todos los rechazos de autorización. |
+| Prisma/PostgreSQL | Schema y seis migraciones están en el árbol. | El estado de aplicación es por entorno. La base de pruebas `matricula_test_clean` fue reportada antes con seis migraciones aplicadas; no se revalidó aquí. |
+| Redis | TTL 300 para tres lecturas permitidas, fallback PostgreSQL e invalidación de catálogo/secciones al crear sección. | No se declara recuperación real outage/restart ni mejora de rendimiento medida. |
+| CI | Workflow local `.github/workflows/ci.yml`. | No se encontró evidencia de ejecución satisfactoria en GitHub; no declarar CI verde. |
+| Despliegue | Sin evidencia de despliegue productivo. | Ejecución local no es despliegue. |
 
-**Pendientes técnicos:**
-- Verificación integral de autenticación con usuarios reales de Supabase.
-- Implementación y validación de la estrategia de caché.
-- Pruebas de integración específicas con PostgreSQL.
-- Pruebas de carga representativas hasta el objetivo de 2.000 usuarios concurrentes.
-- Configuración y verificación de integración continua mediante GitHub Actions.
+## Documentos del SDD
 
-Las tecnologías enumeradas como implementadas corresponden al estado del proyecto al 27/11/2026. Su mención no implica que todas las funcionalidades previstas estén terminadas ni validadas.
+- [SDD-F01 — autenticación y acceso](funcionalidades/01-autenticacion-y-acceso.md)
+- [SDD-F02 — estudiantes](funcionalidades/02-estudiantes.md)
+- [SDD-F03 — vacantes](funcionalidades/03-vacantes.md)
+- [SDD-F04 — solicitudes, documentos y subsanación](funcionalidades/04-solicitudes-y-documentos.md)
+- [SDD-F05 — revisión y resolución](funcionalidades/05-revision-y-resolucion.md)
+- [Interfaces y navegación](interfaces-y-navegacion.md)
+- [Modelo de datos](modelo-de-datos.md)
+- [Contratos REST](contratos-api.md)
+- [Plan de pruebas](../06-pruebas-y-validacion/plan-de-pruebas.md)
 
-## Evolución arquitectónica desde Sprint 1
+## Pruebas y validación
 
-Los documentos de Sprint 1 se conservan como línea base histórica del proyecto. En esa etapa se encontraban pendientes varias decisiones tecnológicas y de implementación.
+Jest backend, Vitest frontend, E2E HTTP con dobles, spec de integración Redis, validación real PostgreSQL/Supabase reportada y k6 están separados en [`06-pruebas-y-validacion`](../06-pruebas-y-validacion/plan-de-pruebas.md). No se ejecutaron pruebas durante esta actualización. k6 existente cubre `/health` a 5/20/50 VUs; no prueba matrícula ni 2.000 VUs. El workflow no está confirmado como ejecutado en GitHub.
 
-Durante Sprint 2 se concretó la dirección tecnológica y se implementó una primera versión funcional del backend del sistema de matrícula.
+## Pendientes funcionales/técnicos
 
-| Área | Estado al cierre de la revisión de Sprint 2 |
-|---|---|
-| Arquitectura | Cliente-servidor, monolito modular y organización basada en Clean Architecture. |
-| Backend | Implementado con NestJS, Node.js y TypeScript. |
-| API REST | Endpoints del módulo de matrícula implementados y documentados mediante Swagger. |
-| Base de datos | PostgreSQL en Supabase, gestionado mediante Prisma ORM. Migraciones aplicadas. |
-| Autenticación | Integración con Supabase Auth configurada en el backend. Validación integral con usuarios reales pendiente. |
-| Autorización | Guards y control de acceso por roles implementados en NestJS. Validación integral pendiente. |
-| Frontend | Interfaz inicial con React, Vite, TypeScript y Tailwind CSS; consulta catálogo académico y vacantes mediante la API. Flujos restantes pendientes. |
-| Pruebas unitarias | Jest configurado y ejecutado: 9 suites y 34 pruebas aprobadas. |
-| Pruebas funcionales | Verificaciones del flujo de matrícula mediante Postman. |
-| Rendimiento | Pruebas preliminares con k6 sobre el endpoint de salud, con 5, 20 y 50 VUs. |
-| Documentación API | Swagger operativo y verificado visualmente. |
-| Caché | Estrategia documentada; implementación y validación pendientes de confirmar. |
-| Integración continua | GitHub Actions pendiente de configuración y verificación. |
-| Despliegue | No se declara despliegue de producción en Sprint 2. |
+No se identificaron como completos: notificaciones, constancia de matrícula, CRUD general de estudiantes, gestión de periodos/fechas y administración de conjuntos de requisitos, cursos/docentes/asignaciones, asistencia, calificaciones, portal de estudiante, consultas académicas del apoderado, reportes y configuración general. También falta evidencia reproducible integral de servicios externos, pruebas de usabilidad, carga funcional, CI remoto y despliegue productivo.
 
-### Decisiones técnicas que orientan la implementación
+## Diferimientos y Sprint 3
 
-- Mantener un backend organizado como monolito modular.
-- Separar responsabilidades mediante Clean Architecture.
-- Exponer las operaciones del sistema mediante una API REST.
-- Utilizar PostgreSQL como base de datos relacional y Prisma como ORM.
-- Mantener la autenticación mediante Supabase Auth y realizar la autorización desde el backend.
-- Aplicar controles de integridad y transacciones en las operaciones críticas de matrícula.
-- Mantener una estrategia de caché para las consultas que lo requieran, pendiente de implementación y validación.
-
-### Aspectos técnicos pendientes de verificación
-
-Continúan pendientes la integración de los flujos principales del frontend, la validación integral de autenticación con usuarios reales, la estrategia de caché, la integración continua y las pruebas de carga representativas hasta el objetivo de 2.000 usuarios concurrentes. Se reportaron seis escenarios reales de integración PostgreSQL para aprobación NEW_STUDENT, incluidos rollback y concurrencia de vacantes/identidad; falta incorporar el informe reproducible al repositorio y ampliar las pruebas de integración restantes.
-
-Esta evolución representa el avance de implementación respecto de Sprint 1, sin modificar los documentos históricos ni afirmar que las funcionalidades pendientes ya están terminadas.
-
-## Supuestos y pendientes
-
-- **Capacidad:** el objetivo establecido es atender hasta 2.000 usuarios concurrentes. No representa 2.000 solicitudes simultáneas ni 2.000 peticiones por segundo. Su cumplimiento todavía no ha sido demostrado.
-- **Rendimiento:** los tiempos de respuesta, duración de las pruebas, tasa de error aceptable y distribución de operaciones requieren definición y validación.
-- **Reglas institucionales:** los campos obligatorios, documentos requeridos, políticas de admisión, calendario académico, transiciones definitivas de estados y políticas de retención deben confirmarse con la institución. No se presuponen reglas no verificadas.
-- **Inteligencia artificial y gestión académica:** permanecen fuera del alcance funcional del Sprint 2. Se conservan los requisitos RF10, RF15–RF22 y RF26 para futuras etapas.
-- **Decisión de alcance del 2026-12-01:** RF10 (HU07, asistencia de IA a la revisión documental), RF26 (HU19, asistente virtual), AC07/EQ-07 (tolerancia a fallos del proveedor de IA) y ADR-004 (integración de IA mediante interfaces y adaptadores) quedan **DIFERIDOS** a una etapa posterior. No se eliminan y permanecen en el backlog; no bloquean completar ni demostrar el flujo tradicional de matrícula. Los documentos de Sprint 1 se conservan como línea base histórica.
-- **Gestión de requisitos:** el modelo contempla conjuntos de requisitos versionados y asociados a las solicitudes. No se implementaron endpoints de administración de categorías, conjuntos y publicación durante el Sprint 2.
-- **Roles y autorización:** APODERADO y ADMINISTRADOR son roles iniciales propuestos, no una estructura institucional confirmada. La autorización se realiza en el backend. La validación integral con usuarios reales de Supabase y la definición del alcance administrativo individual siguen pendientes.
-- **Autenticación:** el backend cuenta con integración configurada para verificar tokens de Supabase Auth. Falta completar y documentar la validación de extremo a extremo con usuarios reales y sus roles asociados en la base de datos.
-- **Idempotencia:** el modelo contempla registros de idempotencia. La política completa de retención y su validación ante solicitudes concurrentes requieren pruebas adicionales.
-- **Flujo de matrícula:** se implementaron operaciones para crear, consultar, revisar, observar, subsanar, aprobar y rechazar solicitudes. Se reportó una ejecución real satisfactoria de los escenarios de integración de aprobación, incluidos casos concurrentes; falta conservar un informe reproducible. La integridad bajo carga sigue pendiente.
-- **Aprobación:** la operación mantiene la consistencia entre vacantes, matrícula, estado de solicitud e historial mediante una transacción. La prueba específica de concurrencia sobre la última vacante se reportó como satisfactoria; su informe reproducible no está archivado y la validación bajo carga sigue pendiente.
-- **Frontend:** interfaz inicial implementada; consulta el catalogo academico y las vacantes. Los demas flujos funcionales y su validacion movil siguen pendientes.
-- **Caché y almacenamiento:** la estrategia de caché y la integración completa de almacenamiento de documentos requieren implementación o verificación adicional.
-- **Despliegue y operación:** no se declara despliegue de producción ni capacidad operativa comprobada. La configuración de despliegue, observabilidad e integración continua permanece pendiente.
-
-Estos puntos deben actualizarse cuando existan decisiones institucionales confirmadas o nuevas evidencias de implementación y pruebas.
-
-La trazabilidad vigente y el estado de los elementos diferidos se mantienen en [MATRIZ_TRAZABILIDAD.md](../../MATRIZ_TRAZABILIDAD.md).
+RF10, RF26, AC07/EQ-07 y ADR-004 se mantienen **DIFERIDOS** desde 2026-12-01, no eliminados. Sprint 3 permanece con alcance académico oficial pendiente de aprobación; las prioridades técnicas no son aprobación de rúbrica. Ver [`sprint-3/README.md`](../../sprint-3/README.md).

@@ -12,7 +12,7 @@ import {
 export const EXPECTED_DEMO_PROJECT_REF = 'iekhbecgwbznxdpmncvz';
 const EXPECTED_DATABASE = 'postgres';
 const EXPECTED_SCHEMA = 'public';
-const EXPECTED_MIGRATION_COUNT = 7;
+const EXPECTED_MIGRATION_COUNT = 12;
 const ALLOWED_URL_PARAMETERS = new Set(['sslmode', 'schema']);
 const FORBIDDEN_ROUTING_PARAMETERS = new Set([
   'host',

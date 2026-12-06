@@ -172,15 +172,18 @@ export class CreateNewStudentEnrollmentRequestUseCase {
   ) {
     const enrollmentType = await tx.enrollmentType.findUnique({
       where: { id: dto.enrollmentTypeId },
-      select: { id: true, isActive: true },
+      select: { id: true, code: true, isActive: true },
     });
-    if (!enrollmentType || !enrollmentType.isActive) {
-      throw new BadRequestException('El tipo de matrícula no existe o está inactivo.');
+    if (!enrollmentType || !enrollmentType.isActive || enrollmentType.code !== 'MATRICULA_NUEVA') {
+      throw new BadRequestException({
+        code: 'ENROLLMENT_TYPE_FLOW_MISMATCH',
+        message: 'Este endpoint solo acepta el tipo MATRICULA_NUEVA activo.',
+      });
     }
 
     const vacancy = await tx.vacancy.findUnique({
       where: { id: dto.vacancyId },
-      select: { id: true, periodId: true, capacity: true, occupiedCount: true },
+      select: { id: true, periodId: true, gradeId: true, capacity: true, occupiedCount: true },
     });
     if (!vacancy) throw new NotFoundException('La vacante indicada no existe.');
     if (vacancy.occupiedCount >= vacancy.capacity) {
@@ -207,6 +210,7 @@ export class CreateNewStudentEnrollmentRequestUseCase {
         studentId: null,
         submittedByUserId,
         vacancyId: vacancy.id,
+        gradeId: vacancy.gradeId,
         periodId: vacancy.periodId,
         requirementSetId: requirementSet.id,
         status: 'PENDIENTE',

@@ -93,13 +93,13 @@ The input URLs exist as plaintext only in the PowerShell process environment whi
 
 ## Qué comprueba cada comando
 
-`production-postgres-preflight.ts` valida el project ref, el host permitido, la base `postgres`, el modo `verify-full` y la CA PEM. Ejecuta solo consultas `SELECT` para identificar base, usuario, versión, esquema y tablas, y confirma que el repositorio contiene siete directorios de migración. No modifica datos.
+`production-postgres-preflight.ts` valida el project ref, el host permitido, la base `postgres`, el modo `verify-full` y la CA PEM. Ejecuta solo consultas `SELECT` para identificar base, usuario, versión, esquema y tablas, y confirma que el repositorio contiene doce directorios de migración. No modifica datos.
 
 `prisma migrate status --config=prisma-production.config.ts` recibe `DIRECT_URL` a través de la configuración protegida. Prisma Migrate utiliza su Schema Engine nativo, no el adaptador runtime `PrismaPg`. La configuración transforma la URL ya validada y añade la ruta CA (`sslcert`) y `sslaccept=strict`; el preflight/runtime `pg` usan la CA como `ssl.ca`, `rejectUnauthorized: true` y `sslmode=verify-full`. No se ejecuta `migrate deploy` en este procedimiento.
 
 ## Migraciones versionadas en orden
 
-Los siete directorios presentes, ordenados por prefijo Prisma, son:
+Los doce directorios presentes, ordenados por prefijo Prisma, son:
 
 1. `20261124120000_init`
 2. `20261125190000_fix_enrollment_vacancy_relation`
@@ -108,6 +108,11 @@ Los siete directorios presentes, ordenados por prefijo Prisma, son:
 5. `20261201231532_add_enrollment_applicant`
 6. `20261202120000_add_document_management`
 7. `20261203120000_add_normalized_student_document_unique`
+8. `20261204150000_add_2027_modality_assessment_allocation`
+9. `20261204170000_add_disability_evidence_compatibility`
+10. `20261205120000_fix_historical_assessment_trigger_ambiguity`
+11. `20261205130000_fix_historical_disability_assessment_evidence_guard`
+12. `20261205140000_fix_historical_enrollment_evidence_guard`
 
 La lista local describe los archivos incluidos, no el estado remoto de la base. Usa `migrate status` para verificar el historial; esta guía no autoriza aplicar migraciones.
 

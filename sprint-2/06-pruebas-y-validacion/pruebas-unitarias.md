@@ -1,69 +1,25 @@
-# Pruebas unitarias e integración — Jest
+# Pruebas automatizadas — Sprint 2
 
-**Estado general:** EJECUTADO PARCIALMENTE.
+**Estado actualizado:** documentación de la suite localizada en el repositorio; ninguna prueba se ejecutó para esta actualización. No hay aquí un reporte actual de cobertura.
 
-Se cuenta con una suite de pruebas Jest configurada y ejecutada satisfactoriamente. Las pruebas actuales verifican principalmente reglas de negocio de los casos de uso del módulo de matrícula.
+## Backend Jest
 
-## 1. Pruebas unitarias ejecutadas
+Hay pruebas unitarias `*.spec.ts` en `backend/src`, entre otros, para autenticación/guards; casos de uso de solicitudes, consulta, observación, subsanación, aprobación/rechazo; validación y flujo documental; repositorio; y caché Redis. Estas pruebas ejercitan comportamiento con dependencias controladas/mocks cuando así está definido en el spec. Consultar el propio test para conocer qué colaboradores sustituye.
 
-**Herramienta:** Jest  
-**Fecha de ejecucion:** 27/11/2026
+## Frontend Vitest
 
-| Archivo de prueba | Resultado |
-|---|---|
-| `approve-enrollment-request.use-case.spec.ts` | APROBADO |
-| `create-enrollment-request.use-case.spec.ts` | APROBADO |
-| `resubmit-enrollment-request.use-case.spec.ts` | APROBADO |
-| `observe-enrollment-request.use-case.spec.ts` | APROBADO |
-| `reject-enrollment-request.use-case.spec.ts` | APROBADO |
-| `start-review.use-case.spec.ts` | APROBADO |
-| `health.e2e-spec.ts` | APROBADO |
-| `get-academic-catalog.use-case.spec.ts` | APROBADO |
-| `prisma-enrollment-catalog.repository.spec.ts` | APROBADO |
+Hay pruebas `*.test.ts(x)` en `frontend/src` para AuthProvider, servicios de catálogo/solicitudes, formulario NEW_STUDENT, solicitudes propias, documentos, bandeja y expediente administrativo y acciones de revisión. Los componentes que mockean `apiFetch`, AuthProvider o Storage verifican UI/contratos simulados, no disponibilidad del backend ni Supabase real.
 
-**Resultado de ejecución:**
+## E2E HTTP NestJS
 
-- Suites aprobadas: 9 de 9.
-- Pruebas aprobadas: 34 de 34.
-- Pruebas fallidas: 0.
-- Tiempo de ejecucion: 3.84 segundos.
-- Comando utilizado: `npm.cmd test -- --runInBand`.
+`backend/test/*.e2e-spec.ts` cubre rutas como identidad, lista/detalle, NEW_STUDENT y titularidad/idempotencia. Varias suites reemplazan guards, Prisma o casos de uso por dobles; describirlas como E2E HTTP con dobles, no como integración real PostgreSQL/Auth.
 
-Las pruebas de los casos de uso verifican comportamientos de la lógica de matrícula. La suite también incluye `health.e2e-spec.ts`, que verifica el endpoint de salud de la aplicación mediante una prueba de extremo a extremo (E2E).
+## Redis y PostgreSQL
 
-Por tanto, las 9 suites aprobadas incluyen pruebas unitarias de los casos de uso y una prueba E2E del endpoint de salud.
+- `redis-catalog-cache.integration.spec.ts` contempla integración con Redis local condicionada por `RUN_REDIS_INTEGRATION=1`. La existencia del spec no demuestra ejecución.
+- Hay código y tests unitarios de las reglas de cache hit/miss, expiración, invalidación y fallback.
+- Los seis escenarios PostgreSQL de aprobación (incluido rollback y concurrencia) fueron reportados previamente como ejecución real por el usuario. No se reejecutaron ni se encontró un reporte completo reproducible durante esta actualización.
 
-## Cobertura agregada para catalogo academico
+## Uso de los resultados
 
-- El caso de uso devuelve los periodos y niveles/grados/secciones entregados por el puerto.
-- El repositorio Prisma mapea nombres relacionados y el periodo academico de las vacantes.
-
-## 2. Pruebas unitarias pendientes de ampliar
-
-Se consideran actividades pendientes:
-
-- Validación de comandos, DTO y traducción de errores.
-- Autorización por rol y relación entre apoderado y estudiante.
-- Cobertura específica de las reglas de transición de solicitudes.
-- Verificación de duplicidad y disponibilidad de vacantes en escenarios adicionales.
-- Pruebas de caché: hit, miss, expiración TTL, invalidación y fallback ante fallos.
-- Adaptadores de documentos: errores y acceso denegado.
-- Pruebas específicas de autenticación y autorización con Supabase.
-
-Se deben utilizar repositorios o puertos falsos/en memoria cuando corresponda. Estas pruebas no deben presentarse como evidencia de transacciones reales de PostgreSQL.
-
-## 3. Pruebas de integración pendientes
-
-- Conexión de Prisma a PostgreSQL de prueba y verificación de claves foráneas, restricciones únicas e índices relevantes.
-- Transacción de aprobación completa y rollback ante falta de vacantes, duplicidad o errores.
-- Prueba concurrente sobre la última vacante, verificando que la capacidad nunca se supere.
-- Integración de carga de documentos con un proveedor de almacenamiento de prueba y compensación ante fallos.
-- Verificación de invalidación de caché después de cambios en vacantes o configuración.
-
-## 4. Cobertura y CI
-
-La medición de cobertura por archivo y módulo está **PENDIENTE**. No se ha establecido un umbral mínimo aprobado.
-
-También queda pendiente configurar o verificar un flujo de GitHub Actions que ejecute las pruebas y publique los resultados como artefacto.
-
-**Estado actual:** suite Jest ejecutada satisfactoriamente (9 suites y 34 pruebas aprobadas), pero cobertura y pruebas de integración completas todavía pendientes.
+No presentar counts de suites, cobertura o éxito basados únicamente en este documento. Al ejecutar, conservar comando, fecha, versiones, destino no sensible, resultado y clasificación de dobles/servicio real. Las pruebas automáticas no reemplazan carga k6, usabilidad, login real ni Storage real.

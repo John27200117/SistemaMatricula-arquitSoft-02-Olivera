@@ -1,0 +1,25 @@
+/** Stable IDs for a disposable pre-v9 fixture. Never use outside the isolated integration database. */
+export const HISTORICAL_EVIDENCE_FIXTURE = {
+  roleId: 'f6f2fb8d-594d-4f6b-b462-4bb78693a501',
+  adminUserId: 'f6f2fb8d-594d-4f6b-b462-4bb78693a502',
+  guardianUserId: 'f6f2fb8d-594d-4f6b-b462-4bb78693a503',
+  periodId: 'f6f2fb8d-594d-4f6b-b462-4bb78693a504',
+  enrollmentTypeId: 'f6f2fb8d-594d-4f6b-b462-4bb78693a505',
+  levelId: 'f6f2fb8d-594d-4f6b-b462-4bb78693a506',
+  gradeId: 'f6f2fb8d-594d-4f6b-b462-4bb78693a507',
+  sectionId: 'f6f2fb8d-594d-4f6b-b462-4bb78693a508',
+  vacancyId: 'f6f2fb8d-594d-4f6b-b462-4bb78693a509',
+  requirementSetId: 'f6f2fb8d-594d-4f6b-b462-4bb78693a510',
+  disabilityItemId: 'f6f2fb8d-594d-4f6b-b462-4bb78693a511',
+  otherItemId: 'f6f2fb8d-594d-4f6b-b462-4bb78693a512',
+  studentId: 'f6f2fb8d-594d-4f6b-b462-4bb78693a513',
+  requestId: 'f6f2fb8d-594d-4f6b-b462-4bb78693a514',
+  enrollmentId: 'f6f2fb8d-594d-4f6b-b462-4bb78693a515',
+  documents: [
+    'f6f2fb8d-594d-4f6b-b462-4bb78693a516',
+    'f6f2fb8d-594d-4f6b-b462-4bb78693a517',
+    'f6f2fb8d-594d-4f6b-b462-4bb78693a518',
+  ],
+  complementaryDocumentId: 'f6f2fb8d-594d-4f6b-b462-4bb78693a519',
+  complementaryVersionSeriesId: 'f6f2fb8d-594d-4f6b-b462-4bb78693a520',
+} as const;

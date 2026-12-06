@@ -54,7 +54,7 @@ interface MockTransaction {
   };
   guardianStudent: { findUnique: AsyncMock<[unknown], object | null> };
   enrollmentType: {
-    findUnique: AsyncMock<[unknown], { id: string; isActive: boolean } | null>;
+    findUnique: AsyncMock<[unknown], { id: string; code: string; isActive: boolean } | null>;
   };
   vacancy: {
     findUnique: AsyncMock<
@@ -119,7 +119,7 @@ describe('CreateEnrollmentRequestUseCase idempotency', () => {
         findUnique: asyncMock(async () => ({ guardianUserId: userId, studentId: dto.studentId })),
       },
       enrollmentType: {
-        findUnique: asyncMock(async () => ({ id: dto.enrollmentTypeId, isActive: true })),
+        findUnique: asyncMock(async () => ({ id: dto.enrollmentTypeId, code: 'RATIFICACION', isActive: true })),
       },
       vacancy: {
         findUnique: asyncMock(async () => ({
@@ -266,7 +266,7 @@ describe('CreateEnrollmentRequestUseCase idempotency', () => {
         return [{ id: 'claim-id' }];
       });
       tx.guardianStudent.findUnique.mockResolvedValue({});
-      tx.enrollmentType.findUnique.mockResolvedValue({ isActive: true, id: dto.enrollmentTypeId });
+      tx.enrollmentType.findUnique.mockResolvedValue({ isActive: true, id: dto.enrollmentTypeId, code: 'RATIFICACION' });
       tx.vacancy.findUnique.mockResolvedValue({
         id: dto.vacancyId,
         periodId: 'period-id',

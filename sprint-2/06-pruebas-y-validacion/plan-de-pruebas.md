@@ -1,33 +1,46 @@
 # Plan de pruebas y validación — Sprint 2
 
-**Estado general:** PLANIFICADO Y PARCIALMENTE EJECUTADO.
+**Revisión documental:** 2026-12-03. Este plan separa pruebas implementadas, resultados históricos reportados y validaciones pendientes. No se ejecutaron pruebas durante esta actualización.
 
-El plan contempla la validación del MVP de matrícula. Se ejecutaron pruebas unitarias, verificaciones funcionales mediante Postman, pruebas preliminares de rendimiento sobre el endpoint de salud y una revisión visual de Swagger. Según el resultado reportado en el trabajo del proyecto, seis escenarios de integración reales de aprobación NEW_STUDENT se ejecutaron satisfactoriamente en `matricula_test_clean`; falta incorporar al repositorio un informe reproducible de esas ejecuciones. La carga integral y otras integraciones siguen pendientes.
+## Alcance
 
-## 1. Alcance
+Validar autenticación/autorización, catálogo y vacantes, creación/consulta/subsanación, gestión documental, revisión administrativa, aprobación/rechazo, caché, persistencia y comunicación frontend/backend. La IA (RF10/RF26, AC07/EQ-07, ADR-004) permanece DIFERIDA.
 
-Validar el MVP especificado: autenticación y roles, estudiantes, vacantes, solicitudes y documentos, revisión, resolución, consulta de estado e integridad concurrente.
+## Tipos de prueba y evidencia
 
-La IA queda **DIFERIDA** por decisión de alcance del 2026-12-01: RF10, RF26, AC07/EQ-07 y ADR-004 se conservan en el backlog y no son bloqueantes para completar el sistema tradicional de matrícula. Las pruebas de tolerancia al fallo del proveedor (AC07/EQ-07) no forman parte de la validación de esta etapa. Las funciones de gestión académica fuera del MVP tampoco se consideran implementaciones verificadas de Sprint 2.
+| Tipo | Herramienta/ubicación | Qué aporta | Límite de interpretación |
+|---|---|---|---|
+| Unitarias de backend | Jest, `backend/src/**/*.spec.ts` | Casos de uso, adaptadores, guards, repositorios, reglas y fallback según dobles configurados. | No prueba por sí sola PostgreSQL, Redis ni servicios Supabase reales. |
+| Componentes/servicios frontend | Vitest, `frontend/src/**/*.test.*` | Formularios, estado, servicios API, auth simulada y renderizado/error. | Los stubs de API/Auth no equivalen a sesión de navegador con proveedor real. |
+| E2E HTTP NestJS | `backend/test/*.e2e-spec.ts` | Rutas, pipes/guards y respuestas HTTP en escenarios configurados. | Varias suites sustituyen Prisma/guards/servicios por dobles; revisar cada spec antes de llamarla integración real. |
+| Integración PostgreSQL real | Entorno aislado `matricula_test_clean`, si está expresamente habilitado | Restricciones, transacciones, rollback y concurrencia contra PostgreSQL. | Los seis escenarios de aprobación fueron reportados como satisfactorios; su informe repetible no está archivado. No se reejecutaron aquí. |
+| Integración Redis real | `redis-catalog-cache.integration.spec.ts`, habilitación `RUN_REDIS_INTEGRATION=1` | Cliente/cache contra Redis local real cuando el servicio está disponible. | La presencia del spec no prueba que se haya ejecutado ni que se completara outage/recovery. |
+| Integración Supabase Auth/Storage real | Cuenta/proyecto/bucket exclusivamente de prueba | Login/identity, carga, confirmación, URL firmada, contenido y autorización. | Hay actividad y resultados parciales reportados, pero no se encontró un informe único que pruebe todo el recorrido y todas las negativas. |
+| Manual de navegador | UI React/Vite con cuentas ficticias | Experiencia y navegación de los dos roles. | Requiere fecha, entorno y resultado sanitizado; no se repitió en esta revisión. |
+| Carga | k6 | Medición según perfil y entorno registrados. | Evidencia existente solo para `/health`, 5/20/50 VUs por 30 s. No mide matrícula ni 2.000 VUs. |
 
-## 2. Niveles y herramientas
+## Cobertura funcional automatizada
 
-| Nivel | Herramienta | Estado y cobertura |
-|---|---|---|
-| Unitario | Jest | EJECUTADO PARCIALMENTE. 7 suites y 32 pruebas aprobadas. Casos de uso de matrícula y endpoint de salud. |
-| Integración | Jest y PostgreSQL de prueba | PARCIAL. Se reportaron seis escenarios reales de aprobación NEW_STUDENT satisfactorios; falta archivar el informe reproducible. Otras integraciones siguen pendientes. |
-| API | Postman | EJECUTADO. Verificaciones funcionales del flujo de matrícula y colección exportada. |
-| Carga | k6 | EJECUTADO PARCIALMENTE. Pruebas preliminares de 5, 20 y 50 VUs sobre el endpoint de salud. La carga mixta hasta 2.000 VUs está pendiente. |
-| Documentación API | Swagger/OpenAPI | VERIFICADO PARCIALMENTE. Documentación disponible y revisión visual realizada. Validación automatizada del contrato pendiente. |
-| CI | GitHub Actions | PENDIENTE. No se ha verificado un flujo automatizado de integración continua. |
+Los tests del árbol cubren áreas de `auth`, casos de uso de `enrollment`, adaptador de Storage/Redis y componentes frontend. Los archivos `*.spec.ts`, `*.e2e-spec.ts` y `*.test.tsx` son evidencia de test codificado, no un reporte de ejecución vigente ni de cobertura integral. No se establece umbral porcentual como aprobado en este plan.
 
-## 3. Escenarios principales
+Casos críticos que deben conservarse: autorización por rol/titularidad; NEW_STUDENT sin Student antes de aprobar; subsanación e historial; requisito obligatorio; identidad duplicada; rollback; consumo concurrente de última vacante; documentos complementarios separados de requisitos; autorización de URLs de descarga; versiones sin sobrescritura; cache fallback e invalidación.
 
-Los siguientes escenarios constituyen el plan de validación. Su inclusión no significa que todos hayan sido ejecutados.
+## Validaciones manuales previamente reportadas
 
-1. Autenticación, consulta de vacantes, registro de estudiante y solicitud, adjunto de documentos y consulta de estado.
-2. Intentos de consultar o modificar estudiantes y solicitudes ajenos, verificando la denegación de acceso.
-3. Revisión administrativa, observación, subsanación y nueva revisión.
-4. Rechazo de solicitudes y conservación del historial.
-5. Aprobación de solicitudes con actualización consistente de la matrícula y la vacante.
+El usuario informó una ejecución real de seis escenarios PostgreSQL para aprobación NEW_STUDENT: éxito, documento/identidad duplicada, requisitos incompletos, rollback, concurrencia de vacantes y concurrencia de identidad. Se registra como **validación manual reportada**, no como test repetido ni artefacto reproducible. La integración real completa de Storage y la recuperación real Redis deben reportarse por separado cuando exista evidencia verificable.
 
+## Condiciones para futuras ejecuciones
+
+- Usar configuración aislada explícita y comprobar destino antes de toda prueba que escriba.
+- No apuntar a desarrollo compartido ni producción; no copiar `.env` al repositorio.
+- Utilizar datos ficticios con marcadores de ejecución y limpiar únicamente los datos creados si el caso lo permite.
+- No ejecutar migraciones, seeds o pruebas destructivas desde el conjunto de validaciones ordinarias sin autorización específica.
+- Informar cada prueba como ejecutada/no ejecutada, método, destino sanitizado, resultado y limitación.
+
+## Criterios pendientes
+
+- Prueba k6 representativa y objetivo de hasta 2.000 VUs, con perfil, recursos, latencia y error acordados.
+- Prueba de usabilidad con cinco personas y criterio original de AC08.
+- Informe durable/reproducible de PostgreSQL, Redis y Supabase real.
+- Medición de cobertura y umbral aprobado.
+- Evidencia de workflow ejecutado satisfactoriamente en GitHub; el workflow local no basta.

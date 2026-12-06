@@ -164,7 +164,7 @@ export class ResubmitEnrollmentRequestUseCase {
         throw new ForbiddenException('El apoderado no es titular de esta solicitud.');
       }
 
-      let guardianLinkFound = request.requestKind === 'NEW_STUDENT';
+      let guardianLinkFound = request.requestKind === 'NEW_STUDENT' || request.requestKind === 'TRANSFER';
       if (!guardianLinkFound && request.studentId !== null) {
         const guardianLink = await tx.guardianStudent.findUnique({
           where: {
@@ -184,7 +184,7 @@ export class ResubmitEnrollmentRequestUseCase {
         throw new ConflictException('Solo se pueden subsanar solicitudes en estado OBSERVADA.');
       }
 
-      if (request.requestKind === 'NEW_STUDENT') {
+      if (request.requestKind === 'NEW_STUDENT' || request.requestKind === 'TRANSFER') {
         if (!applicantCorrection) {
           throw new BadRequestException('Debe enviar los datos corregidos del postulante.');
         }
@@ -213,7 +213,7 @@ export class ResubmitEnrollmentRequestUseCase {
           data: { submittedData: nextData as Prisma.InputJsonObject },
         });
       } else if (applicantCorrection !== undefined) {
-        throw new BadRequestException('Los datos de postulante solo se actualizan en solicitudes NEW_STUDENT.');
+        throw new BadRequestException('Los datos provisionales solo se actualizan en solicitudes NEW_STUDENT o TRANSFER.');
       }
 
       const updated = await tx.enrollmentRequest.updateMany({

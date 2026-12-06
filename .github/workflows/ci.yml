@@ -1,0 +1,212 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: matricula_test_clean
+          POSTGRES_USER: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d matricula_test_clean"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      NODE_ENV: test
+      DOTENV_CONFIG_PATH: .env.ci
+      PORT: 3000
+      MATRICULA_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5433/matricula_test_clean
+      REDIS_URL: redis://127.0.0.1:6379
+      # Local-only placeholders permit Nest's module graph to initialize.
+      # No CI test calls Supabase; the URL intentionally uses the reserved .invalid TLD.
+      SUPABASE_URL: https://ci.invalid
+      SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client without database access
+        run: npx prisma generate --config=prisma-test.config.ts
+
+      - name: TypeScript check
+        run: npx tsc --noEmit --pretty false
+
+      - name: Build backend
+        run: npm run build
+
+      - name: Run Jest unit tests
+        run: npm test -- --testPathIgnorePatterns='\.e2e-spec\.ts$'
+
+      - name: Run Jest E2E tests against the ephemeral PostgreSQL service
+        run: npm test -- --testRegex='.*\.e2e-spec\.ts$'
+
+      - name: Run real Redis integration test
+        env:
+          RUN_REDIS_INTEGRATION: '1'
+        run: npm test -- --runTestsByPath src/modules/enrollment/infrastructure/redis-catalog-cache.integration.spec.ts
+
+  frontend:
+    name: Frontend tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run Vitest
+        run: npm test
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: TypeScript check and build frontend
+        run: npm run build
+
+  enrollment-2027-postgres17:
+    name: Matrícula 2027 migration upgrade and PostgreSQL 17 integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17.12
+        env:
+          POSTGRES_DB: matricula_enrollment_2027_final_it
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_only_password
+        ports:
+          - 5551:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d matricula_enrollment_2027_final_it"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      NODE_ENV: test
+      MATRICULA_ENROLLMENT_2027_UPGRADE_IT_DATABASE_URL: postgresql://postgres:ci_only_password@127.0.0.1:5551/matricula_enrollment_2027_final_it
+      RUN_ENROLLMENT_2027_PG_INTEGRATION: '1'
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client without database access
+        run: npx prisma generate --config=prisma-enrollment-2027-integration.config.ts
+
+      - name: Replay eight migrations, insert historical fixtures, apply migrations 9–12, and run PostgreSQL 17 integration
+        shell: pwsh
+        run: ./scripts/run-disability-evidence-upgrade-integration.ps1
+
+  backend-audit:
+    name: Backend dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci
+
+      - name: Audit backend production dependencies
+        run: npm audit --omit=dev
+
+      - name: Full backend dependency audit (informational)
+        continue-on-error: true
+        run: npm audit
+
+  frontend-audit:
+    name: Frontend dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Audit frontend dependencies
+        run: npm audit

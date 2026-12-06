@@ -20,19 +20,43 @@ describe('Enrollment request administrative queries', () => {
     list = new GetEnrollmentRequestsUseCase(prisma as unknown as PrismaService);
   });
 
-  it('returns provisional applicant, documents, review history, vacancy and period for NEW_STUDENT', async () => {
+  it('returns ordered requirement items and marks only exact request/set/item document links as registered', async () => {
     const record = {
       id: 'request-new', requestKind: 'NEW_STUDENT', studentId: null,
       applicant: { submittedData: { givenNames: 'Postulante', disability: { declared: true } } },
       student: null,
-      documents: [{ id: 'doc-1', category: 'disability', version: 1 }],
+      requirementSetId: 'set-1',
+      documents: [
+        { id: 'doc-1', requirementSetId: 'set-1', requirementSetItemId: 'item-required', storageKey: 'private/example.pdf', category: 'ID', version: 1, availabilityStatus: 'UNKNOWN', reviews: [] },
+        // A general document has no unambiguous item association and must not satisfy an item.
+        { id: 'doc-general', requirementSetId: 'set-1', requirementSetItemId: null, storageKey: 'private/general.pdf', category: 'OTHER', version: 1, availabilityStatus: 'UNKNOWN', reviews: [] },
+        { id: 'doc-other-set', requirementSetId: 'set-other', requirementSetItemId: 'item-optional', storageKey: 'private/other.pdf', category: 'OTHER', version: 1, availabilityStatus: 'UNKNOWN', reviews: [] },
+      ],
       reviews: [{ id: 'review-1', action: 'OBSERVED', comment: 'Comentario', createdAt: new Date() }],
       vacancy: { id: 'vacancy-1', grade: { displayName: 'Grado' }, section: { displayName: 'A' } },
       academicPeriod: { id: 'period-1', academicYear: 2027 },
+      requirementSet: {
+        id: 'set-1', enrollmentTypeLabelSnapshot: 'Tipo', versionNo: 2, status: 'PUBLISHED',
+        items: [
+          { id: 'item-required', name: 'Identidad', description: 'Documento de identidad', isRequired: true, displayOrder: 1 },
+          { id: 'item-optional', name: 'Complementario', description: null, isRequired: false, displayOrder: 2 },
+        ],
+      },
     };
     findUnique.mockResolvedValue(record);
 
-    await expect(detail.execute('request-new')).resolves.toBe(record);
+    const result = await detail.execute('request-new');
+    expect(result).toMatchObject({
+      requirementSet: {
+        status: 'PUBLISHED',
+        items: [
+          { id: 'item-required', isRequired: true, displayOrder: 1, hasDocumentRecord: true },
+          { id: 'item-optional', isRequired: false, displayOrder: 2, hasDocumentRecord: false },
+        ],
+      },
+    });
+    expect(result.documents[0]).not.toHaveProperty('storageKey');
+    expect(result.documents[0]).toMatchObject({ availabilityStatus: 'UNKNOWN', reviewStatus: 'PENDING_REVIEW' });
     expect(findUnique).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'request-new' },
       select: expect.objectContaining({
@@ -40,20 +64,45 @@ describe('Enrollment request administrative queries', () => {
         applicant: expect.objectContaining({ select: expect.objectContaining({ submittedData: true }) }),
         documents: expect.any(Object), reviews: expect.any(Object),
         vacancy: expect.any(Object), academicPeriod: expect.any(Object),
+        requirementSet: expect.objectContaining({
+          select: expect.objectContaining({
+            items: expect.objectContaining({ orderBy: { displayOrder: 'asc' } }),
+          }),
+        }),
       }),
     }));
   });
 
+  it('returns no requirement list when an inconsistent mocked request has no set relation', async () => {
+    findUnique.mockResolvedValue({
+      id: 'request-without-set', requirementSetId: 'missing-set', documents: [], requirementSet: null,
+    });
+
+    await expect(detail.execute('request-without-set')).resolves.toMatchObject({ requirementSet: null });
+  });
+
   it('returns Student data for RATIFICATION', async () => {
-    const record = { id: 'request-ratification', requestKind: 'RATIFICATION', studentId: 'student-1', student: { givenNames: 'Estudiante' }, applicant: null };
+    const record = {
+      id: 'request-ratification', requestKind: 'RATIFICATION', studentId: 'student-1',
+      student: { givenNames: 'Estudiante' }, applicant: null, requirementSetId: 'set-ratification',
+      documents: [], requirementSet: { id: 'set-ratification', enrollmentTypeLabelSnapshot: 'Ratificación', versionNo: 1, status: 'PUBLISHED', items: [] },
+    };
     findUnique.mockResolvedValue(record);
-    await expect(detail.execute('request-ratification')).resolves.toBe(record);
+    await expect(detail.execute('request-ratification')).resolves.toMatchObject({
+      student: record.student, requirementSet: { items: [] },
+    });
   });
 
   it('supports legacy requests with null requestKind', async () => {
-    const record = { id: 'request-legacy', requestKind: null, studentId: 'student-legacy', student: { givenNames: 'Legado' }, applicant: null };
+    const record = {
+      id: 'request-legacy', requestKind: null, studentId: 'student-legacy',
+      student: { givenNames: 'Legado' }, applicant: null, requirementSetId: 'set-legacy',
+      documents: [], requirementSet: { id: 'set-legacy', enrollmentTypeLabelSnapshot: 'Tipo histórico', versionNo: 1, status: 'PUBLISHED', items: [] },
+    };
     findUnique.mockResolvedValue(record);
-    await expect(detail.execute('request-legacy')).resolves.toBe(record);
+    await expect(detail.execute('request-legacy')).resolves.toMatchObject({
+      requestKind: null, student: record.student, requirementSet: { items: [] },
+    });
   });
 
   it('throws NotFoundException for an unknown request', async () => {

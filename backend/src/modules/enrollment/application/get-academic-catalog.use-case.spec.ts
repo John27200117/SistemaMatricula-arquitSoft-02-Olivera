@@ -1,5 +1,6 @@
 import { jest } from '@jest/globals';
 import { GetAcademicCatalogUseCase } from './get-academic-catalog.use-case.js';
+import type { CatalogCachePort } from './ports/catalog-cache.port.js';
 import type {
   AcademicCatalogRecord,
   EnrollmentCatalogRepository,
@@ -31,9 +32,15 @@ describe('GetAcademicCatalogUseCase', () => {
     const repository = {
       findAcademicCatalog,
     } as unknown as EnrollmentCatalogRepository;
-    const useCase = new GetAcademicCatalogUseCase(repository);
+    const cache: jest.Mocked<CatalogCachePort> = {
+      get: jest.fn<CatalogCachePort['get']>().mockResolvedValue(null),
+      set: jest.fn<CatalogCachePort['set']>().mockResolvedValue(undefined),
+      delete: jest.fn<CatalogCachePort['delete']>().mockResolvedValue(undefined),
+    };
+    const useCase = new GetAcademicCatalogUseCase(repository, cache);
 
     await expect(useCase.execute()).resolves.toEqual(catalog);
     expect(repository.findAcademicCatalog).toHaveBeenCalledTimes(1);
+    expect(cache.set).toHaveBeenCalledWith('enrollment-catalog:v1:academic', catalog, 300);
   });
 });

@@ -1,10 +1,14 @@
 # SDD-F01 — Inicio de sesión y control de acceso
 
-**Trazabilidad:** RF24; HU17 (parcial). RF23 se conserva, pero su administración avanzada de cuentas/roles/permisos queda `PENDIENTE_CONFIRMACION`. **Clasificación:** SPRINT_2 para inicio de sesión y autorización básica. **Estado:** propuesto; implementación pendiente.
+**Trazabilidad:** RF24; HU17 (parcial). RF23 se conserva, pero su administración avanzada de cuentas/roles/permisos queda `PENDIENTE_CONFIRMACION`. **Clasificación:** SPRINT_2 para inicio de sesión y autorización básica. **Estado actualizado (2026-12-03): IMPLEMENTADO CON PRUEBAS AUTOMATIZADAS; validación real externa no acreditada de forma reproducible.**
 
 ## Objetivo y alcance
 
 Permitir el inicio de sesión mediante Supabase Auth y limitar operaciones mediante autorización en NestJS. `APODERADO` y `ADMINISTRADOR` son una propuesta mínima inicial para el MVP, no una estructura institucional confirmada. El modelo usa un catálogo de roles y asignaciones separadas para que otros roles puedan añadirse luego sin rediseñar cuentas ni arquitectura. Autenticación responde quién es el usuario; autorización determina qué operación y recurso puede usar. NestJS verifica credencial, rol y relación con el recurso en cada endpoint protegido. No se implementa gestión avanzada de roles/permisos en el MVP.
+
+## Implementación contrastada
+
+El frontend dispone de proveedor de autenticación, login/cierre de sesión y recuperación de sesión con Supabase. Consulta `GET /api/v1/auth/me` con el access token. El backend valida el token mediante `SupabaseAuthGuard`, resuelve `UserAccount`/`UserRole`/`Role` y aplica `RolesGuard` y controles de titularidad. Las pruebas de `AuthProvider`, `auth-me`, guards y servicio usan dobles en los escenarios automatizados. No confundir estas pruebas con disponibilidad de Supabase ni con un login remoto reproducible. La administración general de cuentas y permisos sigue pendiente; los roles iniciales no deben tomarse como política institucional más amplia.
 
 ## Actores y precondiciones
 

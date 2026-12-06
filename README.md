@@ -22,14 +22,26 @@ I.E.P. Javier Pérez de Cuéllar.
 La institución se utiliza como referencia para la propuesta académica.
 Los procesos descritos son supuestos de diseño pendientes de validación.
 
-## Arquitectura propuesta
-Arquitectura de tres capas: presentación, lógica de negocio y datos.
-El backend se organizará como un monolito modular.
+## Arquitectura actual
+Aplicación web React, Vite y TypeScript conectada por API REST a un backend
+NestJS/TypeScript organizado como monolito modular y con capas de Clean
+Architecture. PostgreSQL 16 se gestiona mediante Prisma ORM 7. Supabase Auth
+provee autenticación; Supabase Storage se usa como almacenamiento privado de
+objetos documentales; Redis actúa como caché best-effort para lecturas
+seleccionadas. PostgreSQL sigue siendo la fuente de verdad.
 
 ## Documentación y sprints
 La documentación de Sprint 1 y la especificación del MVP de Sprint 2 están indexadas en [SDD.md](SDD.md). La matriz maestra y el estado de trazabilidad están en [MATRIZ_TRAZABILIDAD.md](MATRIZ_TRAZABILIDAD.md). La línea base de Sprint 1 permanece en `sprint-1/`; Sprint 2 está en `sprint-2/`.
 
-El proyecto cuenta con una implementación parcial: el backend NestJS expone operaciones del módulo de matrícula y el frontend React consulta el catálogo y las vacantes. La matriz de trazabilidad distingue este avance de los flujos aún no integrados y de las pruebas todavía pendientes.
+El repositorio contiene flujos de apoderado y administración para solicitudes
+de matrícula nueva, consulta, subsanación, revisión, aprobación/rechazo y
+gestión documental. La matriz maestra distingue código y pruebas automatizadas
+de validaciones manuales reportadas, integraciones externas reproducibles y
+trabajo pendiente. No se declara despliegue productivo ni ejecución satisfactoria
+de CI en GitHub.
+
+El Sprint 3 aún no tiene alcance académico oficial aprobado. La IA permanece
+DIFERIDA (RF10, RF26, AC07/EQ-07 y ADR-004); estos elementos siguen en el backlog.
 
 ## Curso
 IS-488 Arquitectura de Software

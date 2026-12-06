@@ -1,10 +1,22 @@
 # SDD-F05 — Revisión y resolución administrativa
 
-**Trazabilidad:** RF09, RF11, RF12, RF13; HU08. **Clasificación:** SPRINT_2 para revisión humana. HU07 y RF10 (asistencia de IA) **DIFERIDOS** por decisión de alcance del 2026-12-01; se conservan en el backlog y no bloquean esta revisión humana. **Estado documental:** propuesta; consultar la matriz maestra para el estado de implementación.
+**Trazabilidad:** RF09, RF11, RF12, RF13; HU08. **Clasificación:** SPRINT_2 para revisión humana. HU07/RF10 (asistencia de IA) **DIFERIDOS** por decisión del 2026-12-01; se conservan en el backlog. **Estado actualizado (2026-12-03): IMPLEMENTADO CON PRUEBAS AUTOMATIZADAS; la validación PostgreSQL real fue reportada manualmente, sin informe reproducible versionado.** Consultar la matriz maestra.
 
 ## Objetivo y alcance
 
 Permitir al personal autorizado revisar una solicitud y decidir aprobarla, observarla o rechazarla. Una aprobación bloquea/actualiza la solicitud y la vacante en PostgreSQL dentro de una única operación transaccional; la verificación de capacidad y su consumo son atómicos. Una consulta previa de disponibilidad no es suficiente para autorizarla. No se definen criterios de admisión ni documentos institucionales.
+
+## Implementación contrastada
+
+El controlador protege bandeja, expediente, inicio de revisión, observación,
+revisión documental, aprobación y rechazo con `ADMINISTRADOR`. El expediente
+separa revisiones de solicitud y revisiones documentales. El flujo de aprobación
+NEW_STUDENT exige seleccionar `documentType` y `documentNumber` declarados,
+valida requisitos obligatorios y disponibilidad, crea Student/vínculo/Enrollment
+y actualiza solicitud e historial en transacción. Los campos son opcionales en
+el DTO Swagger, pero obligatorios condicionalmente en el caso de uso. No se debe
+interpretar un registro de documento como aprobación del archivo. La IA no
+participa y permanece diferida.
 
 Esta especificación es exclusivamente de revisión humana. La asistencia automatizada de documentos (HU07/RF10) no participa en el flujo ni en las decisiones de la etapa actual. Su diferimiento no elimina el requisito original ni la decisión ADR-004.
 

@@ -34,7 +34,7 @@ Recoger métricas sincronizadas con cada etapa de k6, usando mecanismos previsto
 |---|---|---|
 | Backend NestJS/Node.js | CPU, memoria RSS/heap, reinicios, latencia por ruta, errores y conexiones activas | Métricas del proceso Node.js y middleware/interceptor NestJS. Para serie temporal, elegir una solución de métricas/observabilidad compatible con el despliegue; herramienta final `PENDIENTE_CONFIRMACION`. |
 | PostgreSQL/Supabase | Conexiones activas/esperando, consultas lentas, duración/errores y saturación del pool | Panel/métricas del servicio Supabase y vistas PostgreSQL como `pg_stat_activity`; `pg_stat_statements` si está habilitado y disponible. Confirmar permisos/retención en el plan elegido. |
-| Caché NestJS en memoria | hits/misses, expiraciones, invalidaciones, errores, uso de memoria | Instrumentar el wrapper/adaptador de caché (contadores y duración); Nest Cache Manager local no se asume como panel de métricas listo. |
+| Redis catálogo | hits/misses, expiraciones, invalidaciones, errores, uso de memoria | El adaptador y tests cubren comportamiento, pero no se declara un panel de métricas ni una medición de rendimiento instalada. |
 | Carga HTTP | RPS, total de requests, p50/p95/p99, fallos/checks | Métricas nativas de k6 y exportación del resumen/series de cada ejecución. |
 
 Sin las métricas del backend/DB/cache no se podrá atribuir degradaciones ni concluir capacidad. No se fijan límites ni se afirma que los mecanismos estén instalados.

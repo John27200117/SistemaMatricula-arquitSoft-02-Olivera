@@ -34,3 +34,28 @@
 
 - Los servicios concretos de despliegue se definirán después de
   verificar su compatibilidad con Cloudflare.
+
+## Evolución de ADR-003 — caché distribuida Redis (2026-12-02)
+
+Se conserva el contexto original de ADR-003: reducir consultas repetitivas
+durante el periodo de matrícula mediante caché de información de consulta
+frecuente. La decisión se concreta ahora con Redis como almacén compartido,
+manteniendo la separación de puertos y adaptadores de ADR-002.
+
+- **Lecturas con caché:** tipos de matrícula activos, catálogo académico y
+  listado de secciones; TTL inicial de 300 segundos.
+- **Invalidación:** después de crear una sección se invalidan el listado de
+  secciones y el catálogo académico. Si Redis falla, la escritura ya confirmada
+  permanece correcta y el TTL limita temporalmente cualquier dato obsoleto.
+- **Sin caché:** vacantes y disponibilidad, consultas transaccionales de
+  requisitos, solicitudes, expedientes, documentos privados, autenticación,
+  autorización y decisiones administrativas.
+- **Requisitos:** el TTL de 60 segundos queda pendiente hasta contar con una
+  consulta de presentación independiente y segura. Las lecturas usadas por
+  creación o aprobación siguen consultando PostgreSQL.
+- **Degradación:** una ausencia o fallo de Redis no impide consultar ni
+  modificar PostgreSQL. PostgreSQL permanece como fuente de verdad.
+
+Esta evolución no reemplaza la motivación ni el resultado original de ADR-003;
+registra la tecnología y el alcance acordados posteriormente. La selección de
+Redis no constituye evidencia de rendimiento ni sustituye pruebas de carga.

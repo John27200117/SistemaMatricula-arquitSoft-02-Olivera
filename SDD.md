@@ -1,6 +1,10 @@
 # Software Design Document (SDD)
 
-Este documento es el índice general de la documentación técnica. El contenido de Sprint 1 conserva el diseño y análisis originales; Sprint 2 define el alcance funcional y los contratos propuestos para un MVP. Las propuestas no implican que exista una aplicación implementada.
+Este índice separa la línea base histórica de Sprint 1, la especificación y el
+estado implementado de Sprint 2, y la planificación de Sprint 3. Los contratos
+marcados como implementados se contrastan con controladores/DTO actuales; los
+diseños propuestos no representan rutas disponibles. Para evidencia y
+limitaciones por identificador, consultar la [matriz maestra](MATRIZ_TRAZABILIDAD.md).
 
 ## Estructura
 
@@ -19,7 +23,7 @@ Este documento es el índice general de la documentación técnica. El contenido
 - [Especificación SDD](sprint-2/05-especificacion-sdd/README.md)
 - [Especificaciones funcionales](sprint-2/05-especificacion-sdd/funcionalidades/)
 - [Modelo de datos](sprint-2/05-especificacion-sdd/modelo-de-datos.md)
-- [Contratos REST y preparación OpenAPI](sprint-2/05-especificacion-sdd/contratos-api.md)
+- [Contratos REST vigentes, propuestos y pendientes](sprint-2/05-especificacion-sdd/contratos-api.md)
 - [Interfaces y navegación](sprint-2/05-especificacion-sdd/interfaces-y-navegacion.md)
 - [Plan de pruebas y validación](sprint-2/06-pruebas-y-validacion/plan-de-pruebas.md)
 - [Pruebas unitarias e integración](sprint-2/06-pruebas-y-validacion/pruebas-unitarias.md)
@@ -38,8 +42,13 @@ Este documento es el índice general de la documentación técnica. El contenido
 
 - [Planificación vigente y alcance pendiente de aprobación](sprint-3/README.md)
 
-El código de producto, cuando se autorice su implementación, residirá en [frontend](frontend/) y [backend](backend/), fuera de las carpetas de sprint.
+El código de producto reside en [frontend](frontend/) y [backend](backend/), fuera de las carpetas de sprint.
 
 ## Estado
 
-La documentación de Sprint 2 incluye especificaciones y evidencia de implementación/validación de distinto alcance. Consulta la matriz maestra para distinguir lo documentado, implementado y verificado. Las propuestas no equivalen por sí solas a evidencia de cumplimiento.
+El backend usa NestJS, Prisma 7 y PostgreSQL 16; el frontend usa React/Vite.
+La autenticación usa Supabase Auth, Storage es privado y Redis cachea únicamente
+catálogos seleccionados. La existencia del código o de pruebas en el árbol no
+significa que se hayan ejecutado en esta actualización. No se afirma despliegue
+productivo ni CI verde; las pruebas k6 disponibles son preliminares sobre
+`/health`, no una validación de capacidad del flujo de matrícula.

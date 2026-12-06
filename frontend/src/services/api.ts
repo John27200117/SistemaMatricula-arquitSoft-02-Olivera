@@ -30,6 +30,8 @@ export interface ApiRequestOptions extends Omit<RequestInit, 'headers'> {
   auth?: ApiAuthMode;
   /** Access token already obtained by the auth context, for identity lookup. */
   accessToken?: string;
+  /** Optional metadata hook; does not consume the response body. */
+  onResponse?: (response: Response) => void;
 }
 
 function responseMessage(body: unknown, fallback: string): string {
@@ -60,6 +62,7 @@ export async function apiFetch<T>(
     auth = 'optional',
     accessToken: suppliedAccessToken,
     headers: inputHeaders,
+    onResponse,
     ...requestOptions
   } = options;
   const headers = new Headers(inputHeaders);
@@ -89,6 +92,7 @@ export async function apiFetch<T>(
     ...requestOptions,
     headers,
   });
+  onResponse?.(response);
 
   if (!response.ok) {
     const body = await parseErrorBody(response);

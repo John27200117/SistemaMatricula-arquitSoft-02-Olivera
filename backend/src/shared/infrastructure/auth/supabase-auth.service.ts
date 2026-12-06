@@ -1,9 +1,43 @@
 import 'dotenv/config';
+import { Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import {
-  Injectable,
-  UnauthorizedException,
-} from '@nestjs/common';
-import { createClient, type User } from '@supabase/supabase-js';
+  AuthError,
+  AuthRetryableFetchError,
+  createClient,
+  type User,
+} from '@supabase/supabase-js';
+
+const INVALID_TOKEN_CODES = new Set([
+  'bad_jwt',
+  'invalid_jwt',
+  'invalid_token',
+  'session_expired',
+  'session_not_found',
+  'user_not_found',
+  'no_authorization',
+]);
+
+function isRejectedToken(error: unknown): boolean {
+  if (error instanceof AuthRetryableFetchError) return false;
+  if (!(error instanceof AuthError)) return false;
+
+  return error.status === 401 || Boolean(error.code && INVALID_TOKEN_CODES.has(error.code));
+}
+
+function createVerificationException(error?: unknown): Error {
+  if (error && isRejectedToken(error)) {
+    return new UnauthorizedException(
+      'El token de autenticación no es válido o ha expirado.',
+    );
+  }
+
+  // Supabase's retryable fetch error covers network, timeout and retryable
+  // upstream failures. Unknown errors also fail closed as service unavailable,
+  // without disclosing upstream details to the caller.
+  return new ServiceUnavailableException(
+    'El servicio de autenticación no está disponible temporalmente.',
+  );
+}
 
 @Injectable()
 export class SupabaseAuthService {
@@ -29,10 +63,17 @@ export class SupabaseAuthService {
   }
 
   async verifyAccessToken(accessToken: string): Promise<User> {
-    const { data, error } =
-      await this.supabase.auth.getUser(accessToken);
+    let result: Awaited<ReturnType<typeof this.supabase.auth.getUser>>;
+    try {
+      result = await this.supabase.auth.getUser(accessToken);
+    } catch (error) {
+      throw createVerificationException(error);
+    }
 
-    if (error || !data.user) {
+    const { data, error } = result;
+    if (error) throw createVerificationException(error);
+
+    if (!data.user) {
       throw new UnauthorizedException(
         'El token de autenticación no es válido o ha expirado.',
       );

@@ -32,6 +32,12 @@ model UserAccount {
   guardianLinks      GuardianStudent[]   @relation("GuardianAccount")
   submittedRequests  EnrollmentRequest[] @relation("RequestSubmitter")
   reviews            RequestReview[]     @relation("ReviewActor")
+  uploadedDocuments  RequestDocument[]   @relation("DocumentUploader")
+  documentReviews    RequestDocumentReview[] @relation("DocumentReviewer")
+  historicalDocumentEvidenceReviews HistoricalDocumentEvidenceReview[] @relation("HistoricalDocumentEvidenceReviewer")
+  documentUploadIntents DocumentUploadIntent[] @relation("DocumentUploadRequester")
+  requestAssessments EnrollmentRequestAssessment[] @relation("RequestAssessmentReviewer")
+  enabledDisabilityPolicies DisabilityPriorityPolicy[] @relation("DisabilityPolicyEnabler")
   idempotencyRecords IdempotencyRecord[]
 
   @@map("USER_ACCOUNT")
@@ -90,6 +96,7 @@ model AcademicPeriod {
   requirementSets RequirementSet[]
   requests        EnrollmentRequest[]
   enrollments     Enrollment[]
+  disabilityPriorityPolicy DisabilityPriorityPolicy?
 
   @@map("ACADEMIC_PERIOD")
 }
@@ -127,15 +134,61 @@ model RequirementSet {
 model RequirementSetItem {
   id               String            @id @default(uuid()) @db.Uuid
   requirementSetId String            @map("requirement_set_id") @db.Uuid
+  code             String?           @db.Text
   name             String            @db.Text
   description      String?           @db.Text
   isRequired       Boolean           @map("is_required")
   displayOrder     Int               @map("display_order")
+  applicabilityMode String           @default("ALWAYS") @map("applicability_mode") @db.Text
+  verificationMode  String           @default("DOCUMENT_APPROVAL") @map("verification_mode") @db.Text
   requirementSet   RequirementSet    @relation(fields: [requirementSetId], references: [id], onDelete: Restrict, map: "requirement_set_item_set_fk")
   documents        RequestDocument[]
+  documentUploadIntents DocumentUploadIntent[]
+  assessments      EnrollmentRequestAssessment[]
+  disabilityEvidenceTypes RequirementSetItemEvidenceType[]
+  historicalEvidenceCompatibility HistoricalRequirementEvidenceCompatibility[]
 
   @@unique([id, requirementSetId], map: "requirement_set_item_id_set_uq")
+  @@unique([requirementSetId, code], map: "requirement_set_item_code_uq")
   @@map("REQUIREMENT_SET_ITEM")
+}
+
+model DisabilityEvidenceType {
+  code        String @id @db.Text
+  displayName String @map("display_name") @db.Text
+  requirementSetItems RequirementSetItemEvidenceType[]
+  intents     DocumentUploadIntent[]
+  documents   RequestDocument[]
+  reviews     RequestDocumentReview[]
+  historicalCompatibility HistoricalRequirementEvidenceCompatibility[]
+  historicalReviews HistoricalDocumentEvidenceReview[]
+
+  @@map("DISABILITY_EVIDENCE_TYPE")
+}
+
+model RequirementSetItemEvidenceType {
+  requirementSetItemId String @map("requirement_set_item_id") @db.Uuid
+  requirementSetId String @map("requirement_set_id") @db.Uuid
+  evidenceTypeCode String @map("evidence_type_code") @db.Text
+  item RequirementSetItem @relation(fields: [requirementSetItemId, requirementSetId], references: [id, requirementSetId], onDelete: Restrict, map: "requirement_item_evidence_type_item_set_fk")
+  evidenceType DisabilityEvidenceType @relation(fields: [evidenceTypeCode], references: [code], onDelete: Restrict, map: "requirement_item_evidence_type_catalog_fk")
+  intents DocumentUploadIntent[]
+  documents RequestDocument[]
+
+  @@id([requirementSetItemId, requirementSetId, evidenceTypeCode])
+  @@map("REQUIREMENT_SET_ITEM_EVIDENCE_TYPE")
+}
+
+model HistoricalRequirementEvidenceCompatibility {
+  requirementSetItemId String @map("requirement_set_item_id") @db.Uuid
+  requirementSetId String @map("requirement_set_id") @db.Uuid
+  evidenceTypeCode String @map("evidence_type_code") @db.Text
+  item RequirementSetItem @relation(fields: [requirementSetItemId, requirementSetId], references: [id, requirementSetId], onDelete: Restrict, map: "historical_evidence_compatibility_item_set_fk")
+  evidenceType DisabilityEvidenceType @relation(fields: [evidenceTypeCode], references: [code], onDelete: Restrict, map: "historical_evidence_compatibility_catalog_fk")
+  reviews HistoricalDocumentEvidenceReview[]
+
+  @@id([requirementSetItemId, requirementSetId, evidenceTypeCode])
+  @@map("HISTORICAL_REQUIREMENT_EVIDENCE_COMPATIBILITY")
 }
 
 model EducationLevel {
@@ -156,6 +209,8 @@ model Grade {
   educationLevel   EducationLevel @relation(fields: [educationLevelId], references: [id], onDelete: Restrict, map: "grade_education_level_fk")
   sections         Section[]
   vacancies        Vacancy[]
+  requests         EnrollmentRequest[]
+  enrollments      Enrollment[]
 
   @@unique([educationLevelId, displayName], map: "grade_level_name_uq")
   @@unique([educationLevelId, sortOrder], map: "grade_level_order_uq")
@@ -184,10 +239,11 @@ model Vacancy {
   period        AcademicPeriod      @relation(fields: [periodId], references: [id], onDelete: Restrict, map: "vacancy_period_fk")
   grade         Grade               @relation(fields: [gradeId], references: [id], onDelete: Restrict, map: "vacancy_grade_fk")
   section       Section             @relation(fields: [sectionId, gradeId], references: [id, gradeId], onDelete: Restrict, map: "vacancy_section_grade_fk")
-  requests      EnrollmentRequest[]
-  enrollments   Enrollment[]
+  requests      EnrollmentRequest[] @relation("RequestedVacancy")
+  enrollments   Enrollment[]        @relation("AssignedVacancy")
 
   @@unique([id, periodId], map: "vacancy_id_period_uq")
+  @@unique([id, periodId, gradeId], map: "vacancy_id_period_grade_uq")
   @@index([periodId, gradeId, sectionId], map: "vacancy_period_grade_section_idx")
   // UNIQUE(periodId, sectionId) queda pendiente de confirmación institucional.
   @@map("VACANCY")
@@ -199,6 +255,8 @@ model EnrollmentRequest {
   studentId         String?           @map("student_id") @db.Uuid
   submittedByUserId String            @map("submitted_by_user_id") @db.Uuid
   vacancyId         String            @map("vacancy_id") @db.Uuid
+  gradeId           String            @map("grade_id") @db.Uuid
+  transferOriginInstitution String?    @map("transfer_origin_institution") @db.Text
   periodId          String            @map("period_id") @db.Uuid
   requirementSetId  String            @map("requirement_set_id") @db.Uuid
   status            String            @default("PENDIENTE") @db.Text
@@ -208,16 +266,20 @@ model EnrollmentRequest {
   submittedBy       UserAccount       @relation("RequestSubmitter", fields: [submittedByUserId], references: [id], onDelete: Restrict, map: "enrollment_request_submitter_fk")
   guardianStudent   GuardianStudent?  @relation(fields: [submittedByUserId, studentId], references: [guardianUserId, studentId], onDelete: Restrict, map: "enrollment_request_guardian_student_fk")
   academicPeriod    AcademicPeriod    @relation(fields: [periodId], references: [id], onDelete: Restrict, map: "enrollment_request_period_fk")
-  vacancy           Vacancy           @relation(fields: [vacancyId, periodId], references: [id, periodId], onDelete: Restrict, map: "enrollment_request_vacancy_period_fk")
+  grade             Grade             @relation(fields: [gradeId], references: [id], onDelete: Restrict, map: "enrollment_request_grade_fk")
+  vacancy           Vacancy           @relation("RequestedVacancy", fields: [vacancyId, periodId, gradeId], references: [id, periodId, gradeId], onDelete: Restrict, map: "enrollment_request_vacancy_period_grade_fk")
   requirementSet    RequirementSet    @relation(fields: [requirementSetId, periodId], references: [id, academicPeriodId], onDelete: Restrict, map: "enrollment_request_requirement_set_period_fk")
   applicant         EnrollmentRequestApplicant?
   documents         RequestDocument[]
+  documentUploadIntents DocumentUploadIntent[]
   reviews           RequestReview[]
+  assessments       EnrollmentRequestAssessment[]
   enrollment        Enrollment?
 
   @@unique([id, requirementSetId], map: "enrollment_request_id_set_uq")
   @@unique([id, studentId, periodId], map: "enrollment_request_id_student_period_uq")
   @@unique([id, studentId, periodId, vacancyId], map: "enrollment_request_id_student_period_vacancy_uq")
+  @@unique([id, studentId, periodId, gradeId], map: "enrollment_request_id_student_period_grade_uq")
   @@index([studentId, createdAt], map: "enrollment_request_student_created_idx")
   @@index([status, createdAt], map: "enrollment_request_status_created_idx")
   @@map("ENROLLMENT_REQUEST")
@@ -239,15 +301,107 @@ model RequestDocument {
   requestId            String              @map("request_id") @db.Uuid
   requirementSetId     String              @map("requirement_set_id") @db.Uuid
   requirementSetItemId String?             @map("requirement_set_item_id") @db.Uuid
+  evidenceTypeCode     String?             @map("evidence_type_code") @db.Text
   storageKey           String              @unique(map: "request_document_storage_key_uq") @map("storage_key") @db.Text
   category             String?             @db.Text
   version              Int
+  versionSeriesId      String              @default(dbgenerated("gen_random_uuid()")) @map("version_series_id") @db.Uuid
+  supersedesDocumentId String?             @unique(map: "request_document_supersedes_uq") @map("supersedes_document_id") @db.Uuid
+  uploadIntentId       String?             @unique(map: "request_document_upload_intent_uq") @map("upload_intent_id") @db.Uuid
+  contentType          String?             @map("content_type") @db.Text
+  sizeBytes            BigInt?             @map("size_bytes")
+  availabilityStatus   String              @default("UNKNOWN") @map("availability_status") @db.Text
+  availabilityCheckedAt DateTime?           @map("availability_checked_at") @db.Timestamptz(6)
+  confirmedAt          DateTime?            @map("confirmed_at") @db.Timestamptz(6)
+  uploadedByUserId     String?             @map("uploaded_by_user_id") @db.Uuid
   uploadedAt           DateTime            @default(now()) @map("uploaded_at") @db.Timestamptz(6)
   request              EnrollmentRequest   @relation(fields: [requestId, requirementSetId], references: [id, requirementSetId], onDelete: Restrict, map: "request_document_request_set_fk")
   requirementSetItem   RequirementSetItem? @relation(fields: [requirementSetItemId, requirementSetId], references: [id, requirementSetId], onDelete: Restrict, map: "request_document_item_set_fk")
+  uploadedBy           UserAccount?        @relation("DocumentUploader", fields: [uploadedByUserId], references: [id], onDelete: Restrict, map: "request_document_uploader_fk")
+  supersedesDocument   RequestDocument?    @relation("DocumentVersionChain", fields: [supersedesDocumentId, versionSeriesId], references: [id, versionSeriesId], onDelete: Restrict, map: "request_document_supersedes_fk")
+  nextVersion          RequestDocument?    @relation("DocumentVersionChain")
+  uploadIntent         DocumentUploadIntent? @relation("DocumentUploadResult", fields: [uploadIntentId], references: [id], onDelete: Restrict, map: "request_document_upload_intent_fk")
+  replacementIntents  DocumentUploadIntent[] @relation("DocumentUploadSupersedes")
+  reviews              RequestDocumentReview[]
+  assessmentEvidence   EnrollmentRequestAssessment[] @relation("AssessmentEvidence")
+  evidenceType         DisabilityEvidenceType? @relation(fields: [evidenceTypeCode], references: [code], onDelete: Restrict, map: "request_document_evidence_type_catalog_fk")
+  versionedEvidenceType RequirementSetItemEvidenceType? @relation(fields: [requirementSetItemId, requirementSetId, evidenceTypeCode], references: [requirementSetItemId, requirementSetId, evidenceTypeCode], onDelete: Restrict, map: "request_document_evidence_type_version_fk")
+  historicalEvidenceReviews HistoricalDocumentEvidenceReview[]
 
+  @@unique([id, versionSeriesId], map: "request_document_id_series_uq")
+  @@unique([id, requestId, requirementSetId], map: "request_document_id_request_set_uq")
+  @@unique([id, requestId, requirementSetId, requirementSetItemId], map: "request_document_id_request_set_item_uq")
+  @@unique([versionSeriesId, version], map: "request_document_series_version_uq")
+  @@unique([supersedesDocumentId, versionSeriesId], map: "request_document_supersedes_series_uq")
   @@index([requestId, uploadedAt], map: "request_document_request_uploaded_idx")
+  @@index([requestId, requirementSetItemId, uploadedAt], map: "request_document_request_item_uploaded_idx")
   @@map("REQUEST_DOCUMENT")
+}
+
+model DocumentUploadIntent {
+  id                   String              @id @default(uuid()) @db.Uuid
+  requestId            String              @map("request_id") @db.Uuid
+  requirementSetId     String              @map("requirement_set_id") @db.Uuid
+  requirementSetItemId String?             @map("requirement_set_item_id") @db.Uuid
+  evidenceTypeCode     String?             @map("evidence_type_code") @db.Text
+  requestedByUserId    String              @map("requested_by_user_id") @db.Uuid
+  storageKey           String              @unique(map: "document_upload_intent_storage_key_uq") @map("storage_key") @db.Text
+  fileExtension        String              @map("file_extension") @db.Text
+  category             String?             @db.Text
+  declaredContentType  String              @map("declared_content_type") @db.Text
+  declaredSizeBytes    BigInt              @map("declared_size_bytes")
+  versionSeriesId      String              @map("version_series_id") @db.Uuid
+  supersedesDocumentId String?             @map("supersedes_document_id") @db.Uuid
+  createdAt            DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt            DateTime            @map("expires_at") @db.Timestamptz(6)
+  confirmedAt          DateTime?           @map("confirmed_at") @db.Timestamptz(6)
+  request              EnrollmentRequest   @relation(fields: [requestId, requirementSetId], references: [id, requirementSetId], onDelete: Restrict, map: "document_upload_intent_request_set_fk")
+  requirementSetItem   RequirementSetItem? @relation(fields: [requirementSetItemId, requirementSetId], references: [id, requirementSetId], onDelete: Restrict, map: "document_upload_intent_item_set_fk")
+  requestedBy          UserAccount         @relation("DocumentUploadRequester", fields: [requestedByUserId], references: [id], onDelete: Restrict, map: "document_upload_intent_requester_fk")
+  supersedesDocument   RequestDocument?    @relation("DocumentUploadSupersedes", fields: [supersedesDocumentId, versionSeriesId], references: [id, versionSeriesId], onDelete: Restrict, map: "document_upload_intent_supersedes_fk")
+  resultingDocument    RequestDocument?    @relation("DocumentUploadResult")
+  evidenceType         DisabilityEvidenceType? @relation(fields: [evidenceTypeCode], references: [code], onDelete: Restrict, map: "document_upload_intent_evidence_type_catalog_fk")
+  versionedEvidenceType RequirementSetItemEvidenceType? @relation(fields: [requirementSetItemId, requirementSetId, evidenceTypeCode], references: [requirementSetItemId, requirementSetId, evidenceTypeCode], onDelete: Restrict, map: "document_upload_intent_evidence_type_version_fk")
+
+  @@index([requestId, createdAt], map: "document_upload_intent_request_created_idx")
+  @@index([expiresAt, confirmedAt], map: "document_upload_intent_expiry_idx")
+  @@map("DOCUMENT_UPLOAD_INTENT")
+}
+
+model RequestDocumentReview {
+  id                String         @id @default(uuid()) @db.Uuid
+  requestDocumentId String         @map("request_document_id") @db.Uuid
+  reviewerUserId    String         @map("reviewer_user_id") @db.Uuid
+  decision          String         @db.Text
+  verifiedEvidenceTypeCode String? @map("verified_evidence_type_code") @db.Text
+  comment           String?        @db.Text
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  requestDocument   RequestDocument @relation(fields: [requestDocumentId], references: [id], onDelete: Restrict, map: "request_document_review_document_fk")
+  reviewer          UserAccount    @relation("DocumentReviewer", fields: [reviewerUserId], references: [id], onDelete: Restrict, map: "request_document_review_reviewer_fk")
+  verifiedEvidenceType DisabilityEvidenceType? @relation(fields: [verifiedEvidenceTypeCode], references: [code], onDelete: Restrict, map: "request_document_review_verified_evidence_type_fk")
+
+  @@index([requestDocumentId, createdAt], map: "request_document_review_document_created_idx")
+  @@map("REQUEST_DOCUMENT_REVIEW")
+}
+
+model HistoricalDocumentEvidenceReview {
+  id String @id @default(uuid()) @db.Uuid
+  requestDocumentId String @map("request_document_id") @db.Uuid
+  requestId String @map("request_id") @db.Uuid
+  requirementSetId String @map("requirement_set_id") @db.Uuid
+  requirementSetItemId String @map("requirement_set_item_id") @db.Uuid
+  evidenceTypeCode String @map("evidence_type_code") @db.Text
+  evidenceType DisabilityEvidenceType @relation(fields: [evidenceTypeCode], references: [code], onDelete: Restrict, map: "historical_document_evidence_review_evidence_type_fk")
+  decision String @db.Text
+  justification String @db.Text
+  reviewerUserId String @map("reviewer_user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  requestDocument RequestDocument @relation(fields: [requestDocumentId, requestId, requirementSetId, requirementSetItemId], references: [id, requestId, requirementSetId, requirementSetItemId], onDelete: Restrict, map: "historical_document_evidence_review_document_fk")
+  compatibility HistoricalRequirementEvidenceCompatibility @relation(fields: [requirementSetItemId, requirementSetId, evidenceTypeCode], references: [requirementSetItemId, requirementSetId, evidenceTypeCode], onDelete: Restrict, map: "historical_document_evidence_review_compatibility_fk")
+  reviewer UserAccount @relation("HistoricalDocumentEvidenceReviewer", fields: [reviewerUserId], references: [id], onDelete: Restrict, map: "historical_document_evidence_review_reviewer_fk")
+
+  @@index([requestDocumentId, createdAt, id], map: "historical_document_evidence_review_history_idx")
+  @@map("HISTORICAL_DOCUMENT_EVIDENCE_REVIEW")
 }
 
 model RequestReview {
@@ -264,22 +418,62 @@ model RequestReview {
   @@map("REQUEST_REVIEW")
 }
 
+model EnrollmentRequestAssessment {
+  id                   String   @id @default(uuid()) @db.Uuid
+  assessmentSequence   BigInt   @default(autoincrement()) @unique(map: "enrollment_request_assessment_sequence_uq") @map("assessment_sequence")
+  requestId            String   @map("request_id") @db.Uuid
+  requirementSetId     String   @map("requirement_set_id") @db.Uuid
+  requirementSetItemId String?  @map("requirement_set_item_id") @db.Uuid
+  evidenceDocumentId   String?  @map("evidence_document_id") @db.Uuid
+  assessmentType       String   @map("assessment_type") @db.Text
+  classificationScope  String   @default("REQUEST") @map("classification_scope") @db.Text
+  criterionCode        String   @map("criterion_code") @db.Text
+  result               String   @db.Text
+  evidenceReviewed     String   @map("evidence_reviewed") @db.Text
+  reviewerUserId       String   @map("reviewer_user_id") @db.Uuid
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  request              EnrollmentRequest @relation(fields: [requestId, requirementSetId], references: [id, requirementSetId], onDelete: Restrict, map: "enrollment_request_assessment_request_set_fk")
+  requirementSetItem   RequirementSetItem? @relation(fields: [requirementSetItemId, requirementSetId], references: [id, requirementSetId], onDelete: Restrict, map: "enrollment_request_assessment_item_set_fk")
+  evidenceDocument     RequestDocument? @relation("AssessmentEvidence", fields: [evidenceDocumentId, requestId, requirementSetId], references: [id, requestId, requirementSetId], onDelete: Restrict, map: "enrollment_request_assessment_document_fk")
+  reviewer             UserAccount @relation("RequestAssessmentReviewer", fields: [reviewerUserId], references: [id], onDelete: Restrict, map: "enrollment_request_assessment_reviewer_fk")
+
+  @@index([requestId, assessmentType, criterionCode, assessmentSequence], map: "enrollment_request_assessment_history_idx")
+  @@index([requestId, requirementSetItemId, assessmentSequence], map: "enrollment_request_assessment_item_idx")
+  @@map("ENROLLMENT_REQUEST_ASSESSMENT")
+}
+
 model Enrollment {
   id         String            @id @default(uuid()) @db.Uuid
   requestId  String            @unique(map: "enrollment_request_uq") @map("request_id") @db.Uuid
   studentId  String            @map("student_id") @db.Uuid
   periodId   String            @map("period_id") @db.Uuid
   vacancyId  String            @map("vacancy_id") @db.Uuid
+  gradeId    String            @map("grade_id") @db.Uuid
+  disabilityPriorityEligible Boolean? @map("disability_priority_eligible")
   approvedAt DateTime          @map("approved_at") @db.Timestamptz(6)
-  request    EnrollmentRequest @relation(fields: [requestId, studentId, periodId, vacancyId], references: [id, studentId, periodId, vacancyId], onDelete: Restrict, map: "enrollment_request_student_period_vacancy_fk")
+  request    EnrollmentRequest @relation(fields: [requestId, studentId, periodId, gradeId], references: [id, studentId, periodId, gradeId], onDelete: Restrict, map: "enrollment_request_student_period_grade_fk")
   student    Student           @relation(fields: [studentId], references: [id], onDelete: Restrict, map: "enrollment_student_fk")
   period     AcademicPeriod    @relation(fields: [periodId], references: [id], onDelete: Restrict, map: "enrollment_period_fk")
-  vacancy    Vacancy           @relation(fields: [vacancyId, periodId], references: [id, periodId], onDelete: Restrict, map: "enrollment_vacancy_period_fk")
+  grade      Grade             @relation(fields: [gradeId], references: [id], onDelete: Restrict, map: "enrollment_grade_fk")
+  vacancy    Vacancy           @relation("AssignedVacancy", fields: [vacancyId, periodId, gradeId], references: [id, periodId, gradeId], onDelete: Restrict, map: "enrollment_assigned_vacancy_period_grade_fk")
 
   @@unique([studentId, periodId], map: "enrollment_student_period_uq")
   @@unique([requestId, studentId, periodId], map: "enrollment_request_student_period_uq")
   @@unique([requestId, studentId, periodId, vacancyId], map: "enrollment_request_student_period_vacancy_uq")
+  @@unique([requestId, studentId, periodId, gradeId], map: "enrollment_request_student_period_grade_uq")
   @@map("ENROLLMENT")
+}
+
+model DisabilityPriorityPolicy {
+  periodId               String   @id @map("period_id") @db.Uuid
+  enabled                Boolean  @default(false)
+  enabledAt              DateTime? @map("enabled_at") @db.Timestamptz(6)
+  enabledByUserId        String?  @map("enabled_by_user_id") @db.Uuid
+  updatedAt              DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  period                 AcademicPeriod @relation(fields: [periodId], references: [id], onDelete: Restrict, map: "disability_priority_policy_period_fk")
+  enabledBy              UserAccount? @relation("DisabilityPolicyEnabler", fields: [enabledByUserId], references: [id], onDelete: Restrict, map: "disability_priority_policy_enabler_fk")
+
+  @@map("DISABILITY_PRIORITY_POLICY")
 }
 
 model IdempotencyRecord {

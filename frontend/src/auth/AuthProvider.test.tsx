@@ -34,7 +34,11 @@ import { AuthProvider } from './AuthProvider';
 import { useAuth } from './auth-context';
 
 const profile = { id: 'internal-user', authSubject: 'supabase-user', roles: ['APODERADO'] };
-const session = { access_token: 'test-access-token', user: { id: 'supabase-user' } } as Session;
+const session = {
+  access_token: 'test-access-token',
+  refresh_token: 'test-refresh-token',
+  user: { id: 'supabase-user' },
+} as Session;
 
 function Harness() {
   const auth = useAuth();
@@ -43,8 +47,11 @@ function Harness() {
       <output data-testid="status">{auth.status}</output>
       <output data-testid="roles">{auth.profile?.roles.join(',') ?? ''}</output>
       <output data-testid="error">{auth.error ?? ''}</output>
+      <output data-testid="session-present">{auth.session ? 'yes' : 'no'}</output>
+      <output data-testid="refresh-present">{auth.session?.refresh_token ? 'yes' : 'no'}</output>
       <button onClick={() => void auth.login('user@example.test', 'test-password').catch(() => undefined)}>login</button>
       <button onClick={() => void auth.logout()}>logout</button>
+      <button onClick={() => void auth.retryProfile()}>retry identity</button>
     </div>
   );
 }
@@ -119,6 +126,8 @@ describe('AuthProvider', () => {
     await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('unlinked'));
     expect(screen.getByTestId('roles').textContent).toBe('');
     expect(screen.getByTestId('error').textContent).toContain('aún no está vinculada');
+    expect(screen.getByTestId('session-present').textContent).toBe('yes');
+    expect(mocks.signOut).not.toHaveBeenCalled();
   });
 
   it('cierra sesión al recibir 401 por token vencido o inválido', async () => {
@@ -129,7 +138,29 @@ describe('AuthProvider', () => {
 
     await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('signed-out'));
     expect(mocks.signOut).toHaveBeenCalledOnce();
+    expect(screen.getByTestId('session-present').textContent).toBe('no');
     expect(screen.getByTestId('error').textContent).toContain('La sesión venció');
+  });
+
+  it('conserva la sesión ante 503 y permite reintentar la consulta de identidad', async () => {
+    const { ApiError } = await import('../services/api');
+    mocks.getSession.mockResolvedValue({ data: { session }, error: null });
+    mocks.apiFetch
+      .mockRejectedValueOnce(new ApiError(503, 'Unavailable', { message: 'Unavailable' }))
+      .mockResolvedValueOnce(profile);
+    renderAuth();
+
+    await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('error'));
+    expect(screen.getByTestId('session-present').textContent).toBe('yes');
+    expect(screen.getByTestId('refresh-present').textContent).toBe('yes');
+    expect(screen.getByTestId('error').textContent).toContain('no está disponible temporalmente');
+    expect(mocks.signOut).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText('retry identity'));
+    await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('authenticated'));
+    expect(mocks.apiFetch).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('session-present').textContent).toBe('yes');
+    expect(mocks.signOut).not.toHaveBeenCalled();
   });
 
   it('cierra la suscripción de Supabase al desmontar el proveedor', async () => {

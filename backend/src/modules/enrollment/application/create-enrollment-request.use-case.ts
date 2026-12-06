@@ -131,7 +131,12 @@ export class CreateEnrollmentRequestUseCase {
     if (!guardianLink) throw new ForbiddenException('El apoderado no está vinculado al estudiante indicado.');
 
     const enrollmentType = await tx.enrollmentType.findUnique({ where: { id: dto.enrollmentTypeId } });
-    if (!enrollmentType || !enrollmentType.isActive) throw new BadRequestException('El tipo de matrícula no existe o está inactivo.');
+    if (!enrollmentType || !enrollmentType.isActive || enrollmentType.code !== 'RATIFICACION') {
+      throw new BadRequestException({
+        code: 'ENROLLMENT_TYPE_FLOW_MISMATCH',
+        message: 'Este endpoint solo acepta el tipo RATIFICACION activo.',
+      });
+    }
 
     const vacancy = await tx.vacancy.findUnique({ where: { id: dto.vacancyId } });
     if (!vacancy) throw new NotFoundException('La vacante indicada no existe.');
@@ -153,15 +158,17 @@ export class CreateEnrollmentRequestUseCase {
 
     return tx.enrollmentRequest.create({
       data: {
+        requestKind: 'RATIFICATION',
         studentId: dto.studentId,
         submittedByUserId,
         vacancyId: vacancy.id,
+        gradeId: vacancy.gradeId,
         periodId: vacancy.periodId,
         requirementSetId: requirementSet.id,
         status: 'PENDIENTE',
       },
       select: {
-        id: true, studentId: true, submittedByUserId: true, vacancyId: true,
+        id: true, requestKind: true, studentId: true, submittedByUserId: true, vacancyId: true, gradeId: true,
         periodId: true, requirementSetId: true, status: true, createdAt: true,
       },
     });

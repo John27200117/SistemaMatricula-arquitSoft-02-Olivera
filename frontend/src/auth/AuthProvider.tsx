@@ -24,6 +24,10 @@ function identityErrorMessage(error: unknown): string {
     return 'La sesión venció o el token no es válido. Inicia sesión nuevamente.';
   }
 
+  if (error.status === 503) {
+    return 'El servicio de autenticación no está disponible temporalmente. Tu sesión se conserva; inténtalo nuevamente.';
+  }
+
   return error.message || 'No se pudo consultar tu identidad en el sistema.';
 }
 

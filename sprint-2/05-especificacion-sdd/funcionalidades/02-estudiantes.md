@@ -1,10 +1,14 @@
 # SDD-F02 — Registro, consulta y actualización de estudiantes
 
-**Trazabilidad:** RF01; HU01. **Clasificación:** SPRINT_2. **Estado:** especificado; implementación pendiente.
+**Trazabilidad:** RF01; HU01. **Clasificación:** SPRINT_2. **Estado actualizado (2026-12-03): IMPLEMENTADO PARCIALMENTE.**
 
 ## Objetivo y alcance
 
 Permitir al apoderado consultar/actualizar su propio perfil y registrar, consultar y actualizar la información de estudiantes necesaria para presentar solicitudes. Los endpoints de perfil (`/users/me`) se incluyen únicamente para cubrir los datos propios de RF01; no permiten cambiar rol. Los campos obligatorios, validaciones de identidad y relación legal del apoderado no están definidos en los documentos; deberán confirmarse antes de implementarse.
+
+## Implementación contrastada
+
+La aplicación registra postulantes nuevos en `EnrollmentRequestApplicant.submittedData` y no crea `Student` antes de aprobar. La aprobación NEW_STUDENT crea el Student definitivo y el vínculo con el apoderado dentro del flujo transaccional. `Student` contiene campos personales/residenciales opcionales. No se identificaron endpoints CRUD generales para perfiles o estudiantes ni una edición libre de la ficha definitiva. Por tanto, el flujo de solicitud no completa por sí solo el alcance general de RF01.
 
 ## Actores y precondiciones
 

@@ -154,7 +154,7 @@ describe('resolvePrismaServiceDatabaseUrl', () => {
 
   it('preserves the configured remote URL in production', () => {
     const projectRef = 'abcdefghijklmnopqrst';
-    const productionUrl = `postgresql://user:fake_password@db.${projectRef}.supabase.co:5432/postgres?sslmode=require`;
+    const productionUrl = `postgresql://user:fake_password@db.${projectRef}.supabase.co:5432/postgres?sslmode=verify-full`;
     expect(resolvePrismaServiceDatabaseUrl({
       NODE_ENV: 'production',
       DATABASE_URL: productionUrl,
@@ -163,9 +163,9 @@ describe('resolvePrismaServiceDatabaseUrl', () => {
   });
 
   it.each([
-    'postgresql://user:fake_password@localhost:5433/matricula_dev?sslmode=require',
-    'postgresql://user:fake_password@127.0.0.1:5433/matricula_test_clean?sslmode=require',
-    'postgresql://user:fake_password@db.zzzzzzzzzzzzzzzzzzzz.supabase.co:5432/postgres?sslmode=require',
+    'postgresql://user:fake_password@localhost:5433/matricula_dev?sslmode=verify-full',
+    'postgresql://user:fake_password@127.0.0.1:5433/matricula_test_clean?sslmode=verify-full',
+    'postgresql://user:fake_password@db.zzzzzzzzzzzzzzzzzzzz.supabase.co:5432/postgres?sslmode=verify-full',
     'postgresql://user:fake_password@db.abcdefghijklmnopqrst.supabase.co:5432/postgres',
   ])('rejects an unsafe production DATABASE_URL without exposing it', (url) => {
     const error = (() => {
@@ -189,7 +189,7 @@ describe('resolvePrismaServiceDatabaseUrl', () => {
   it('requires the explicit demo project ref in production', () => {
     expect(() => resolvePrismaServiceDatabaseUrl({
       NODE_ENV: 'production',
-      DATABASE_URL: 'postgresql://user:fake_password@db.abcdefghijklmnopqrst.supabase.co:5432/postgres?sslmode=require',
+      DATABASE_URL: 'postgresql://user:fake_password@db.abcdefghijklmnopqrst.supabase.co:5432/postgres?sslmode=verify-full',
     })).toThrow(/SUPABASE_DEMO_PROJECT_REF/);
   });
 });

@@ -1,87 +1,35 @@
 # SDD-F04 — Solicitudes, documentos y subsanación
 
-**Trazabilidad:** RF03, RF04, RF05, RF07; HU03–HU05. **Clasificación:** SPRINT_2. **Estado:** especificado; implementación pendiente.
+**Trazabilidad:** RF03, RF04, RF05, RF07; HU03–HU05. **Clasificación:** Sprint 2. **Estado actualizado (2026-12-03): IMPLEMENTADO CON PRUEBAS AUTOMATIZADAS; la validación externa integral necesita evidencia consolidada.** Las rutas implementadas se describen en [`contratos-api.md`](../contratos-api.md); los criterios institucionales no confirmados siguen fuera de este diseño.
 
-## Objetivo y alcance
+## Diseño funcional conservado
 
-Permitir registrar y consultar solicitudes de matrícula de un estudiante autorizado, adjuntar/consultar documentos y actualizar la información observada. Cada solicitud se vincula con el conjunto versionado de requisitos que le aplica para su situación y periodo; no se determinan categorías oficiales, tipos de documento, formatos, tamaños, fechas, campos obligatorios ni reglas institucionales.
+El trámite conserva un expediente `EnrollmentRequest`, selección de modalidad, vacante/periodo y conjunto/version de requisitos. Una solicitud de estudiante existente verifica el vínculo GuardianStudent. La modalidad NEW_STUDENT guarda temporalmente información en `EnrollmentRequestApplicant.submittedData`; no crea Student definitivo ni Enrollment antes de aprobar. Durante subsanación el backend actualiza los datos vigentes y genera changeHistory; no acepta historial suministrado por cliente. Las observaciones se guardan en RequestReview como comentarios administrativos generales.
 
-## Actores y precondiciones
+## Implementación actual
 
-- Apoderado autenticado y autorizado respecto del estudiante.
-- El estudiante existe y se identifica el periodo/grado/sección de acuerdo con la configuración confirmada.
-- Personal administrativo puede consultar solicitudes asignadas a su permiso.
+- El apoderado registra solicitud tradicional o NEW_STUDENT; Idempotency-Key se exige solo en estos dos endpoints.
+- El apoderado lista y consulta exclusivamente sus solicitudes. El administrador usa endpoints y vistas administrativos separados.
+- El ciclo contempla PENDIENTE, EN_REVISION, OBSERVADA, subsanación a PENDIENTE, APROBADA y RECHAZADA conforme a casos de uso actuales. La aprobación se limita al backend y valida estado.
+- Documentos: `DocumentUploadIntent` genera una autorización temporal; el cliente carga al Storage privado y confirma mediante backend; el adaptador verifica objeto y registra metadatos/versiones. Hay listado, URL firmada de descarga de cinco minutos y decisión manual de documento.
+- Supabase Storage conserva binarios; PostgreSQL guarda claves internas, metadatos, versiones, intents y revisiones. No exponer storageKey, URLs permanentes ni claves privilegiadas.
+- Versiones anteriores se conservan; el diseño no habilita eliminación desde UI. Documentos históricos pueden tener disponibilidad UNKNOWN, que no equivale a archivo disponible ni aprobado.
+- Los documentos complementarios no sustituyen ítems obligatorios. `hasDocumentRecord` indica asociación de metadatos, no disponibilidad física ni verificación.
 
-## Flujo principal
+## Validaciones e invariantes
 
-1. El apoderado inicia una solicitud con `Idempotency-Key` para un estudiante autorizado.
-2. NestJS vincula la identidad autenticada con la cuenta interna; el caso de uso comprueba que existe un vínculo vigente entre esa cuenta y el estudiante. No basta con verificar por separado la existencia de ambos.
-3. El backend determina/valida la situación de matrícula usando la regla institucional confirmada y resuelve el conjunto publicado para esa situación y el periodo de la vacante. El cliente no envía `requirementSetId` ni decide la lista de documentos obligatorios.
-4. En la misma unidad transaccional, el caso de uso fija en la solicitud el identificador inmutable de la versión aplicable y persiste el periodo para validar correspondencia con vacante y conjunto mediante restricciones compuestas. Una publicación concurrente se serializa con esta resolución: la solicitud conserva íntegra una sola versión.
-5. El backend valida los campos contra el esquema aprobado, sin aprobar ni reservar vacante.
-6. El apoderado adjunta documentos permitidos según la configuración de esa versión, cada carga con su propia `Idempotency-Key`; cuando se asocia un archivo a un requisito, el backend verifica que el ítem pertenezca al conjunto fijado en la solicitud.
-7. El backend guarda archivos en almacenamiento privado y metadatos/referencias en PostgreSQL, coordinando ambos recursos con reclamación idempotente, confirmación de metadatos y compensación/reconciliación ante fallos.
-8. La solicitud se registra con estado pendiente de revisión y queda consultable por el apoderado junto con los requisitos versionados aplicables.
-9. Si se observa, el apoderado consulta la observación y presenta corrección/documento actualizado usando una nueva clave para esa operación. La solicitud conserva la versión de requisitos original; una nueva publicación nunca cambia retroactivamente requisitos ya fijados.
+1. El backend deriva actor/rol del token y filtra por titularidad en endpoints propios.
+2. El identificador del requisito se valida contra el conjunto fijado en la solicitud; un adjunto general no satisface requisito obligatorio.
+3. La intención comprueba extensión/MIME/tamaño (máximo 10 MiB); la confirmación valida objeto físico y metadatos esperados. Se usan rutas versionadas únicas y sin sobrescritura.
+4. Las URLs de descarga son firmadas, autorizadas y temporales (300 s); no deben persistirse ni filtrarse a logs.
+5. El reemplazo crea una versión nueva y conserva anterior y su historial de revisión.
+6. La aprobación comprueba requisitos obligatorios y disponibilidad en transacción, no por dato cacheado.
+7. PostgreSQL y Storage no comparten transacción. Errores parciales requieren detección/conciliación; no se afirma una recuperación distribuida automática completa sin evidencia específica.
 
-## Flujos alternativos
+## Pruebas y límites
 
-- Campo o archivo fuera de configuración: rechazar antes de asociarlo y devolver error validable.
-- Falla al guardar archivo: no dejar una solicitud que referencie un archivo inexistente.
-- Falla DB luego del guardado de archivo: ejecutar compensación/limpieza segura de archivo huérfano; operación recuperable.
-- Reintento con misma clave, actor, ámbito y cuerpo: devolver resultado original sin repetir el efecto. Reutilizar clave y ámbito con un cuerpo distinto se rechaza con `409 IDEMPOTENCY_KEY_REUSED`; operación concurrente en procesamiento no se ejecuta por duplicado. La retención queda pendiente de decisión técnica.
-- Documento no autorizado o solicitud ajena: denegar acceso sin revelar referencia privada.
-- Subsanación fuera de estado permitido: rechazar según transiciones que se confirmen.
-- No existe conjunto publicado para el tipo/periodo o el servidor no puede determinar/validar la situación: no crear la solicitud con requisitos vacíos; responder conflicto/configuración no disponible y solicitar resolución administrativa.
-- Se publica una nueva versión mientras hay solicitudes en trámite: las solicitudes existentes conservan su referencia/version; solo nuevas solicitudes resuelven la versión vigente.
+Hay pruebas Jest de casos de uso/adaptador y Vitest de componentes/servicios. Algunas E2E usan dobles; no demuestran Storage/Auth reales. El usuario reportó pruebas PostgreSQL reales de aprobación, incluidos rollback y concurrencia, pero no hay informe reproducible consolidado. Las pruebas reales integrales de Storage y aislamiento requieren evidencia separada. No se ejecutaron pruebas en esta actualización documental.
 
-## Reglas de negocio
+## Pendiente
 
-- Registrar solicitud no confirma matrícula ni reserva vacante.
-- El almacenamiento es privado; no se devuelven rutas públicas permanentes.
-- No se infieren documentos requeridos ni criterios de admisión.
-- `ENROLLMENT_TYPE` es un catálogo extensible, no un enum en código. `REQUIREMENT_SET` fija tipo, periodo y versión; sus ítems contienen nombre/definición de documento y marca obligatoria/opcional. La versión publicada es inmutable; un cambio crea una nueva versión.
-- Al presentar, el backend resuelve la versión publicada y la persiste en `ENROLLMENT_REQUEST`. El detalle de la solicitud deriva los requisitos de esa referencia histórica, de modo que las actualizaciones de configuración no alteran solicitudes anteriores.
-- El origen de la clasificación del estudiante (derivación de datos confiables o categoría propuesta por usuario y validada) y los criterios de elegibilidad son `PENDIENTE_CONFIRMACION`. Ningún identificador de conjunto o lista de requisitos enviada por el frontend se acepta como autoridad.
-- La aplicación de requisitos del MVP requiere filas de configuración aprobadas en base de datos. La administración CRUD/publicación por interfaz se deja para un sprint futuro; el mecanismo inicial controlado de carga/configuración y sus responsables aún deben acordarse. Sin configuración aplicable, el backend falla de forma cerrada y no presenta la solicitud.
-- Se debe definir la estrategia para coordinar PostgreSQL y almacenamiento de objetos, ya que no necesariamente comparten transacción.
-- La integridad de la asociación remitente/estudiante se refuerza con FK compuesta hacia `GUARDIAN_STUDENT`; el caso de uso valida adicionalmente la vigencia. La representación de vigencia depende de confirmación institucional y no se inventa un campo ahora.
-- `IDEMPOTENCY_RECORD` es la fuente común para claves y respuestas reproducibles. Para cargas se registra la operación, se almacena el archivo privado con referencia determinista, se persisten metadatos y se completa la operación; ante fallo se compensa el objeto o se deja para reconciliación. No se devuelve éxito con un archivo ausente o metadatos huérfanos.
-- **DIFERIDO (decisión de alcance del 2026-12-01):** la asistencia de IA de RF10/HU07. La revisión descrita aquí es administrativa humana. RF10 se conserva en el backlog y no bloquea el flujo tradicional de matrícula.
-
-## Criterios de aceptación
-
-- El apoderado crea y consulta solicitudes solo de estudiantes autorizados.
-- La solicitud recién registrada queda pendiente de revisión y visible en el estado acordado.
-- Cada solicitud conserva el tipo, periodo y versión del conjunto de requisitos que el backend resolvió al presentarla; el historial permite identificar cuáles documentos eran obligatorios/opcionales en esa versión.
-- Una publicación posterior no cambia los requisitos asociados a solicitudes ya presentadas; nuevas solicitudes usan la única versión publicada aplicable al tipo/periodo.
-- Cambios publicados de forma concurrente con una presentación no mezclan ítems de versiones diferentes; la solicitud se fija íntegramente a una versión.
-- El backend rechaza un conjunto que no corresponda al periodo o situación validada y no confía en una selección de requisitos del cliente.
-- Documentos se adjuntan y recuperan mediante autorización, sin acceso público permanente.
-- Fallo de almacenamiento o base de datos no deja referencias inconsistentes sin mecanismo de recuperación documentado; ninguna respuesta de éxito precede a la consistencia entre objeto y metadatos.
-- Repetir una operación con la misma clave y cuerpo reproduce su resultado; clave/ámbito con cuerpo diferente produce conflicto y no repite el efecto.
-- La subsanación conserva la relación con la solicitud y permite revisión posterior.
-
-## Tareas técnicas
-
-- Confirmar cómo se determina la situación de matrícula y el catálogo/documentos/obligatoriedad oficiales; definir la carga inicial de configuración.
-- Implementar tablas de tipos, conjuntos versionados e ítems; resolución backend y referencia inmutable en la solicitud.
-- Confirmar esquema funcional, estados/transiciones, límites de archivo y retención.
-- Implementar casos de uso y transacción de metadatos en NestJS/Prisma.
-- Configurar almacenamiento privado; proveedor pendiente de seleccionar.
-- Implementar la tabla común de idempotencia, su huella/ámbito y replay para solicitudes, subsanaciones y cargas; coordinar almacenamiento privado con compensación/reconciliación.
-- Probar autorización, carga, descarga autorizada, errores y subsanación.
-
-## Alcance de configuración
-
-**Sprint 2:** modelo extensible, validación/resolución en backend, asociación de cada solicitud con una versión publicada y lectura de requisitos desde esa versión. Se requiere disponer de configuración inicial aprobada para habilitar el alta; no se inventan filas de categorías ni documentos.
-
-**Sprint futuro:** interfaz/API administrativa mínima para dar de alta/desactivar situaciones, preparar borradores de conjuntos, agregar/editar ítems obligatorios u opcionales y publicar versiones por periodo. La publicación no edita versiones ya referenciadas. No se propone en este sprint un motor de reglas, asignación avanzada de aprobadores ni permisos granulares nuevos; la autorización seguirá el modelo del MVP y el alcance administrativo pendiente.
-
-## Responsabilidades según Clean Architecture
-
-El caso de uso de aplicación `RegistrarSolicitudUseCase` obtiene del actor y de datos confiables la situación validada y solicita al puerto de aplicación `RequirementConfigurationRepository` la versión publicada para esa situación/periodo. El caso de uso fija `requirement_set_id` en la solicitud y valida que la referencia coincida con periodo y vacante. Infraestructura implementa el puerto de lectura con Prisma/PostgreSQL y aplica las restricciones relacionales descritas en el modelo. El controlador traduce HTTP y no selecciona requisitos; el dominio recibe la versión ya resuelta y no consulta SQL ni proveedores externos. Los casos de uso para editar/publicar configuración solo se añadirían cuando se apruebe el alcance administrativo futuro.
-
-Ver [contratos REST](../contratos-api.md) y [interfaces](../interfaces-y-navegacion.md).
-
-La decisión de diferir RF10, RF26, AC07/EQ-07 y ADR-004, sin eliminarlos, está registrada en la [matriz maestra de trazabilidad](../../../MATRIZ_TRAZABILIDAD.md).
+Notificaciones RF06 y constancia RF08; carga de usabilidad; informe durable de integración real; gestión administrativa general de conjuntos/versiones si se confirma como alcance. No se inventan campos personales, documentos obligatorios ni reglas de admisión. RF10/HU07 asistencia IA permanece DIFERIDA.

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import {
   CalendarDays,
   CheckCircle2,
@@ -16,8 +16,18 @@ import {
 import { useAuth, type SupportedRole } from './auth/auth-context';
 import { SignInPage } from './auth/SignInPage';
 import { apiFetch, ApiError } from './services/api';
+import { EnrollmentTypeSelector } from './enrollment/EnrollmentTypeSelector';
+import { VacanciesPanel } from './enrollment/VacanciesPanel';
+import { NewStudentEnrollmentRequestForm } from './enrollment/NewStudentEnrollmentRequestForm';
+import { OwnEnrollmentRequestDetail } from './enrollment/OwnEnrollmentRequestDetail';
+import { OwnEnrollmentRequestsPanel } from './enrollment/OwnEnrollmentRequestsPanel';
+import { fetchEnrollmentTypes, fetchVacancies, type EnrollmentType, type Vacancy } from './services/enrollment-catalog';
 
-type Section = 'dashboard' | 'solicitudes' | 'estudiantes' | 'vacantes' | 'cronograma';
+const AdminEnrollmentRequestsPanel = lazy(() => import('./enrollment/admin/AdminEnrollmentRequestsPanel').then((module) => ({ default: module.AdminEnrollmentRequestsPanel })));
+const AdminEnrollmentRequestDetail = lazy(() => import('./enrollment/admin/AdminEnrollmentRequestDetail').then((module) => ({ default: module.AdminEnrollmentRequestDetail })));
+const AdminHistoricalDisabilityClassificationsPanel = lazy(() => import('./enrollment/admin/AdminHistoricalDisabilityClassificationsPanel').then((module) => ({ default: module.AdminHistoricalDisabilityClassificationsPanel })));
+
+type Section = 'dashboard' | 'solicitudes' | 'estudiantes' | 'vacantes' | 'cronograma' | 'nueva-matricula' | 'detalle-solicitud' | 'expediente-administrativo' | 'clasificacion-historica';
 
 type AcademicCatalog = {
   academicPeriods: { id: string; academicYear: number }[];
@@ -35,17 +45,15 @@ type AcademicCatalog = {
   }[];
 };
 
-type Vacancy = {
-  id: string;
-  academicYear: number;
-  educationLevelName: string;
-  gradeName: string;
-  sectionName: string;
-  capacity: number;
-  occupiedCount: number;
-  availableCount: number;
-  hasAvailability: boolean;
-};
+function requestErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof ApiError && error.status === 401) {
+    return 'No se pudo verificar la sesión al consultar este catálogo.';
+  }
+  if (error instanceof ApiError && error.status === 403) {
+    return 'No tienes permiso para consultar esta información.';
+  }
+  return fallback;
+}
 
 const activities = [
   { phase: 'Fase regular', activity: 'Difusión de vacantes', dates: '14 dic – 31 dic', status: 'Programado' },
@@ -59,6 +67,7 @@ const activities = [
 const adminNavigation = [
   { id: 'dashboard', label: 'Panel principal', icon: LayoutDashboard },
   { id: 'solicitudes', label: 'Solicitudes', icon: FileText },
+  { id: 'clasificacion-historica', label: 'Clasificación histórica', icon: CheckCircle2 },
   { id: 'estudiantes', label: 'Estudiantes', icon: Users },
   { id: 'vacantes', label: 'Vacantes', icon: School },
   { id: 'cronograma', label: 'Cronograma', icon: CalendarDays },
@@ -66,6 +75,7 @@ const adminNavigation = [
 
 const guardianNavigation = [
   { id: 'dashboard', label: 'Inicio', icon: LayoutDashboard },
+  { id: 'nueva-matricula', label: 'Nueva matrícula', icon: FileText },
   { id: 'solicitudes', label: 'Mis solicitudes', icon: FileText },
   { id: 'estudiantes', label: 'Mis estudiantes', icon: Users },
   { id: 'vacantes', label: 'Consultar vacantes', icon: School },
@@ -197,31 +207,45 @@ function EnrollmentWorkspace({ role, roles, email, onChangeRole, onLogout }: {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [academicCatalog, setAcademicCatalog] = useState<AcademicCatalog | null>(null);
   const [vacancies, setVacancies] = useState<Vacancy[]>([]);
+  const [enrollmentTypes, setEnrollmentTypes] = useState<EnrollmentType[]>([]);
+  const [selectedEnrollmentTypeId, setSelectedEnrollmentTypeId] = useState('');
+  const [selectedVacancyId, setSelectedVacancyId] = useState('');
+  const [currentRequestId, setCurrentRequestId] = useState<string | null>(null);
+  const [currentAdminRequestId, setCurrentAdminRequestId] = useState<string | null>(null);
+  const [adminDetailReturnSection, setAdminDetailReturnSection] = useState<Section>('solicitudes');
+  const [currentRequestJustCreated, setCurrentRequestJustCreated] = useState(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [vacancyError, setVacancyError] = useState<string | null>(null);
+  const [enrollmentTypesError, setEnrollmentTypesError] = useState<string | null>(null);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const navigation = role === 'ADMINISTRADOR' ? adminNavigation : guardianNavigation;
-  const activeTitle = navigation.find((item) => item.id === activeSection)?.label ?? 'Inicio';
+  const activeTitle = activeSection === 'expediente-administrativo'
+    ? 'Expediente administrativo'
+    : navigation.find((item) => item.id === activeSection)?.label ?? 'Inicio';
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
+    Promise.allSettled([
       apiFetch<AcademicCatalog>('/academic-catalog'),
-      apiFetch<Vacancy[]>('/vacancies'),
+      fetchVacancies(),
+      fetchEnrollmentTypes(),
     ])
-      .then(([catalog, vacancyList]) => {
-        if (!cancelled) {
-          setAcademicCatalog(catalog);
-          setVacancies(vacancyList);
-        }
-      })
-      .catch((error: unknown) => {
+      .then(([catalogResult, vacanciesResult, enrollmentTypesResult]) => {
         if (cancelled) return;
-        if (error instanceof ApiError && error.status === 401) {
-          setCatalogError('No se pudo verificar la sesión al consultar el catálogo.');
-        } else if (error instanceof ApiError && error.status === 403) {
-          setCatalogError('No tienes permiso para consultar esta información.');
+        if (catalogResult.status === 'fulfilled') {
+          setAcademicCatalog(catalogResult.value);
         } else {
-          setCatalogError('No se pudo cargar el catálogo académico. Comprueba la conexión con el backend.');
+          setCatalogError(requestErrorMessage(catalogResult.reason, 'No se pudo cargar el catálogo académico.'));
+        }
+        if (vacanciesResult.status === 'fulfilled') {
+          setVacancies(vacanciesResult.value);
+        } else {
+          setVacancyError(requestErrorMessage(vacanciesResult.reason, 'No se pudieron cargar las vacantes.'));
+        }
+        if (enrollmentTypesResult.status === 'fulfilled') {
+          setEnrollmentTypes(enrollmentTypesResult.value);
+        } else {
+          setEnrollmentTypesError(requestErrorMessage(enrollmentTypesResult.reason, 'No se pudieron cargar los tipos de matrícula.'));
         }
       })
       .finally(() => {
@@ -285,8 +309,78 @@ function EnrollmentWorkspace({ role, roles, email, onChangeRole, onLogout }: {
             </>
           )}
 
-          {activeSection === 'vacantes' && <VacanciesPanel vacancies={vacancies} loading={catalogLoading} error={catalogError} />}
-          {(activeSection === 'solicitudes' || activeSection === 'estudiantes') && <PendingPanel title={activeTitle} />}
+          {activeSection === 'vacantes' && (
+            <div className="space-y-5">
+              {role === 'APODERADO' && (
+                <EnrollmentTypeSelector
+                  enrollmentTypes={enrollmentTypes}
+                  value={selectedEnrollmentTypeId}
+                  onChange={setSelectedEnrollmentTypeId}
+                  loading={catalogLoading}
+                  error={enrollmentTypesError}
+                />
+              )}
+              <VacanciesPanel
+                vacancies={vacancies}
+                loading={catalogLoading}
+                error={vacancyError}
+                selectedVacancyId={selectedVacancyId}
+                onSelectVacancy={setSelectedVacancyId}
+              />
+            </div>
+          )}
+          {activeSection === 'nueva-matricula' && role === 'APODERADO' && (
+            <NewStudentEnrollmentRequestForm
+              enrollmentTypes={enrollmentTypes}
+              vacancies={vacancies}
+              loading={catalogLoading}
+              error={enrollmentTypesError || vacancyError}
+              onViewRequest={(requestId) => {
+                setCurrentRequestId(requestId);
+                setCurrentRequestJustCreated(true);
+                navigate('detalle-solicitud');
+              }}
+            />
+          )}
+          {activeSection === 'solicitudes' && role === 'APODERADO' && (
+            <OwnEnrollmentRequestsPanel
+              onViewRequest={(requestId) => {
+                setCurrentRequestId(requestId);
+                setCurrentRequestJustCreated(false);
+                navigate('detalle-solicitud');
+              }}
+              onCreateNew={() => navigate('nueva-matricula')}
+            />
+          )}
+          {activeSection === 'solicitudes' && role === 'ADMINISTRADOR' && (
+            <Suspense fallback={<p className="rounded-xl bg-white p-6 text-sm text-slate-600">Cargando bandeja administrativa…</p>}>
+              <AdminEnrollmentRequestsPanel onViewRequest={(requestId) => { setCurrentAdminRequestId(requestId); setAdminDetailReturnSection('solicitudes'); navigate('expediente-administrativo'); }} />
+            </Suspense>
+          )}
+          {activeSection === 'clasificacion-historica' && role === 'ADMINISTRADOR' && (
+            <Suspense fallback={<p role="status" className="rounded-xl bg-white p-6 text-sm text-slate-600">Cargando clasificación histórica…</p>}>
+              <AdminHistoricalDisabilityClassificationsPanel
+                periods={academicCatalog?.academicPeriods ?? []}
+                periodsLoading={catalogLoading}
+                periodsError={catalogError}
+                onOpenRequest={(requestId) => { setCurrentAdminRequestId(requestId); setAdminDetailReturnSection('clasificacion-historica'); navigate('expediente-administrativo'); }}
+              />
+            </Suspense>
+          )}
+          {activeSection === 'expediente-administrativo' && role === 'ADMINISTRADOR' && currentAdminRequestId && (
+            <Suspense fallback={<p className="rounded-xl bg-white p-6 text-sm text-slate-600">Cargando expediente…</p>}>
+              <AdminEnrollmentRequestDetail requestId={currentAdminRequestId} onBack={() => navigate(adminDetailReturnSection)} />
+            </Suspense>
+          )}
+          {activeSection === 'detalle-solicitud' && role === 'APODERADO' && currentRequestId && (
+            <OwnEnrollmentRequestDetail
+              key={currentRequestId}
+              requestId={currentRequestId}
+              justCreated={currentRequestJustCreated}
+              onBack={() => navigate('solicitudes')}
+            />
+          )}
+          {activeSection === 'estudiantes' && <PendingPanel title={activeTitle} />}
           {activeSection === 'cronograma' && <SchedulePanel />}
 
           <footer className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 py-5 text-[11px] text-slate-400"><p>© Sistema de matrícula — I.E.P. Javier Pérez de Cuéllar</p><p>Autenticación Supabase · Autorización backend</p></footer>
@@ -298,10 +392,6 @@ function EnrollmentWorkspace({ role, roles, email, onChangeRole, onLogout }: {
 
 function CatalogPanel({ catalog, loading, error }: { catalog: AcademicCatalog | null; loading: boolean; error: string | null }) {
   return <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"><div className="mb-5"><h2 className="font-bold text-slate-800">Niveles educativos</h2><p className="mt-1 text-xs text-slate-400">Catálogo consultado desde el backend</p></div>{error && <p role="alert" className="mb-3 text-sm text-rose-600">{error}</p>}{loading ? <p className="text-sm text-slate-500">Cargando catálogo académico…</p> : catalog?.educationLevels.length ? <div className="grid gap-3 md:grid-cols-2">{catalog.educationLevels.map((level) => <article key={level.id} className="rounded-xl border border-slate-100 p-4"><p className="font-semibold text-slate-700">{level.displayName}</p><p className="mt-1 text-xs leading-relaxed text-slate-500">{level.grades.map((grade) => grade.displayName).join(' · ')}</p></article>)}</div> : <p className="text-sm text-slate-500">No hay niveles académicos registrados.</p>}</section>;
-}
-
-function VacanciesPanel({ vacancies, loading, error }: { vacancies: Vacancy[]; loading: boolean; error: string | null }) {
-  return <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"><h2 className="text-xl font-bold text-slate-800">Vacantes disponibles</h2><p className="mt-1 text-sm text-slate-500">Disponibilidad informada por el backend.</p>{error && <p role="alert" className="mt-4 text-sm text-rose-600">{error}</p>}{loading ? <p className="mt-5 text-sm text-slate-500">Cargando vacantes…</p> : <div className="mt-5 space-y-3">{vacancies.map((vacancy) => <article key={vacancy.id} className="rounded-xl border border-slate-100 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold text-slate-700">{vacancy.educationLevelName} · {vacancy.gradeName} · Sección {vacancy.sectionName}</p><span className="text-xs text-slate-500">Año académico {vacancy.academicYear}</span></div><p className="mt-2 text-sm text-slate-500">Disponibles: {vacancy.availableCount} de {vacancy.capacity} (ocupadas: {vacancy.occupiedCount})</p></article>)}{!error && vacancies.length === 0 && <p className="text-sm text-slate-500">No hay vacantes registradas.</p>}</div>}</section>;
 }
 
 function PendingPanel({ title }: { title: string }) {

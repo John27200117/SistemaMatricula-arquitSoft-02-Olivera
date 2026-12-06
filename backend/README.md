@@ -37,9 +37,9 @@ npm.cmd run test:e2e   # prueba HTTP de health
 - `src/shared/`: puertos y adaptadores técnicos compartidos.
 - `src/main.ts` y `src/bootstrap.ts`: composición y configuración HTTP de NestJS.
 
-El módulo `health` es un ejemplo mínimo; no implica estado de dependencias externas. NestJS usa Express por defecto y el adaptador se selecciona explícitamente. CORS está deshabilitado; se configurará con orígenes concretos al integrar el frontend.
+El módulo `health` es un ejemplo mínimo; no implica estado de dependencias externas. NestJS usa Express por defecto y el adaptador se selecciona explícitamente. CORS se habilita con una lista explícita de orígenes: el dominio institucional está permitido y los orígenes adicionales se configuran mediante `CORS_ORIGINS`; no se admiten comodines.
 
-Todavía no se configura Prisma, PostgreSQL, Supabase Auth, caché, almacenamiento de documentos ni lógica institucional de matrícula.
+Prisma y PostgreSQL usan configuraciones explícitas por entorno. Las operaciones de producción se ejecutan localmente, separadas del build de Render; consulta [operaciones PostgreSQL de producción](docs/production-db-operations.md).
 
 ## Documentación del proyecto
 

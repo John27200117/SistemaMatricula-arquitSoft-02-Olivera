@@ -64,8 +64,8 @@ async function captureDiagnostic(promise: Promise<unknown>): Promise<ProductionP
 }
 
 describe('production PostgreSQL preflight', () => {
-  it('finds the seven migration directories expected for this preflight', () => {
-    expect(countLocalMigrations()).toBe(7);
+  it('finds the ten migration directories expected for this preflight', () => {
+    expect(countLocalMigrations()).toBe(12);
   });
 
   it('accepts only the authorized project reference and validates DIRECT_URL', () => {

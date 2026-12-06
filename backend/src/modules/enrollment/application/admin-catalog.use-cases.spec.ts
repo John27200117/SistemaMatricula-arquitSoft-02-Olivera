@@ -5,6 +5,7 @@ import { CreateSectionUseCase } from './create-section.use-case.js';
 import { GetSectionsUseCase } from './get-sections.use-case.js';
 import { CreateVacancyUseCase } from './create-vacancy.use-case.js';
 import { UpdateVacancyCapacityUseCase } from './update-vacancy-capacity.use-case.js';
+import type { CatalogCachePort } from './ports/catalog-cache.port.js';
 
 describe('Administrative section and vacancy use cases', () => {
   let repository: jest.Mocked<Pick<EnrollmentCatalogRepository,
@@ -18,6 +19,7 @@ describe('Administrative section and vacancy use cases', () => {
     | 'findVacancyCapacityById'
     | 'updateVacancyCapacity'
   >>;
+  let cache: jest.Mocked<CatalogCachePort>;
 
   beforeEach(() => {
     repository = {
@@ -31,6 +33,11 @@ describe('Administrative section and vacancy use cases', () => {
       findVacancyCapacityById: jest.fn<EnrollmentCatalogRepository['findVacancyCapacityById']>(),
       updateVacancyCapacity: jest.fn<EnrollmentCatalogRepository['updateVacancyCapacity']>(),
     };
+    cache = {
+      get: jest.fn<CatalogCachePort['get']>().mockResolvedValue(null),
+      set: jest.fn<CatalogCachePort['set']>().mockResolvedValue(undefined),
+      delete: jest.fn<CatalogCachePort['delete']>().mockResolvedValue(undefined),
+    };
   });
 
   const repositoryPort = () => repository as unknown as EnrollmentCatalogRepository;
@@ -42,15 +49,21 @@ describe('Administrative section and vacancy use cases', () => {
       gradeName: '1.º grado', educationLevelName: 'Primaria',
     });
 
-    const result = await new CreateSectionUseCase(repositoryPort())
+    const result = await new CreateSectionUseCase(repositoryPort(), cache)
       .execute({ gradeId: 'grade-id', displayName: '  A  ' });
 
     expect(repository.createSection).toHaveBeenCalledWith('grade-id', 'A');
     expect(result.displayName).toBe('A');
+    expect(cache.delete).toHaveBeenCalledWith(
+      'enrollment-catalog:v1:sections',
+      'enrollment-catalog:v1:academic',
+    );
+    expect(repository.createSection.mock.invocationCallOrder[0])
+      .toBeLessThan(cache.delete.mock.invocationCallOrder[0]);
   });
 
   it('rejects blank or overlength section names and an unknown grade', async () => {
-    const useCase = new CreateSectionUseCase(repositoryPort());
+    const useCase = new CreateSectionUseCase(repositoryPort(), cache);
     await expect(useCase.execute({ gradeId: 'grade-id', displayName: '   ' }))
       .rejects.toBeInstanceOf(BadRequestException);
     await expect(useCase.execute({ gradeId: 'grade-id', displayName: 'x'.repeat(51) }))
@@ -63,8 +76,9 @@ describe('Administrative section and vacancy use cases', () => {
 
   it('lists sections through the repository', async () => {
     repository.findSections.mockResolvedValue([]);
-    await expect(new GetSectionsUseCase(repositoryPort()).execute())
+    await expect(new GetSectionsUseCase(repositoryPort(), cache).execute())
       .resolves.toEqual([]);
+    expect(cache.set).toHaveBeenCalledWith('enrollment-catalog:v1:sections', [], 300);
   });
 
   it('creates a vacancy only for existing related records and rejects duplicates', async () => {
@@ -122,5 +136,19 @@ describe('Administrative section and vacancy use cases', () => {
       new UpdateVacancyCapacityUseCase(repositoryPort())
         .execute('vacancy-id', 12),
     ).resolves.toEqual({ id: 'vacancy-id', capacity: 12, occupiedCount: 8 });
+  });
+
+  it('does not fail a committed section creation when cache invalidation fails', async () => {
+    repository.findGradeById.mockResolvedValue({ id: 'grade-id' });
+    repository.createSection.mockResolvedValue({
+      id: 'section-id', gradeId: 'grade-id', displayName: 'A',
+      gradeName: '1.º grado', educationLevelName: 'Primaria',
+    });
+    cache.delete.mockRejectedValue(new Error('Redis unavailable'));
+
+    await expect(new CreateSectionUseCase(repositoryPort(), cache)
+      .execute({ gradeId: 'grade-id', displayName: 'A' }))
+      .resolves.toMatchObject({ id: 'section-id' });
+    expect(repository.createSection).toHaveBeenCalledTimes(1);
   });
 });
