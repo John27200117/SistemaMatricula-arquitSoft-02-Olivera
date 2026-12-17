@@ -298,7 +298,7 @@ export class EnrollmentCatalogController {
   @Get('enrollment-requests')
   @UseGuards(SupabaseAuthGuard, RolesGuard)
   @ApiBearerAuth()
-  @Roles('ADMINISTRADOR')
+  @Roles('ADMINISTRADOR', 'SECRETARIA')
   @ApiOperation({ summary: 'Lista solicitudes para revisión administrativa', description: 'Devuelve la lista completa sin paginación ni filtros de servidor. applicant contiene solo el nombre básico derivado, no submittedData.' })
   @ApiOkResponse({
     description: 'Arreglo completo sin paginación. El postulante solo contiene nombre básico; no se incluye submittedData.',

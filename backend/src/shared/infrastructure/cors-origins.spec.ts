@@ -4,6 +4,7 @@ describe('resolveCorsOrigins', () => {
   it('always permits the institutional origin and permits configured Pages origins', () => {
     const origins = resolveCorsOrigins('https://demo-matricula.pages.dev, https://staging.example.edu');
 
+    expect(origins.has('https://matricula.matriculajpc.online')).toBe(true);
     expect(origins.has('https://matriculajpc.online')).toBe(true);
     expect(origins.has('https://demo-matricula.pages.dev')).toBe(true);
     expect(origins.has('https://staging.example.edu')).toBe(true);

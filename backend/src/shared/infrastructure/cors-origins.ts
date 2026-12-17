@@ -1,4 +1,4 @@
-const REQUIRED_ORIGINS = ['https://matriculajpc.online'];
+const REQUIRED_ORIGINS = ['https://matriculajpc.online', 'https://matricula.matriculajpc.online'];
 
 export interface CorsOptionsForApplication {
   origin: (origin: string | undefined, callback: (error: Error | null, allowed?: boolean) => void) => void;
